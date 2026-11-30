@@ -1,0 +1,63 @@
+# Continuous evaluation as an in-cluster CronJob, pushing OTLP metrics straight
+# to the otel-lgtm service (no port-forward needed in-cluster).
+#
+# Prereq: build and load an image containing this repo, e.g.
+#   docker build -t llm-eval:latest .          # (add a trivial Dockerfile: FROM python:3.11-slim; COPY . /app; RUN pip install -r /app/requirements.txt; WORKDIR /app)
+#   k3d image import llm-eval:latest -c <cluster>   # or push to your registry
+#
+# Then:  kubectl apply -f k8s/cronjob.yaml
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: llm-eval-secrets
+  namespace: otel-demo
+type: Opaque
+stringData:
+  # Only needed when LLM_EVAL_*_BACKEND=anthropic. Leave blank for mock/ollama.
+  ANTHROPIC_API_KEY: ""
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: llm-eval
+  namespace: otel-demo
+  labels: { app: llm-eval }
+spec:
+  # Every 15 minutes → a fresh set of samples → time series in Grafana.
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels: { app: llm-eval }
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: llm-eval
+              image: llm-eval:latest
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-m", "llm_eval.runner"]
+              env:
+                # Start in mock; flip to anthropic/ollama once you've chosen a model.
+                - { name: LLM_EVAL_MODEL_BACKEND, value: "mock" }
+                - { name: LLM_EVAL_JUDGE_BACKEND, value: "mock" }
+                - { name: LLM_EVAL_MODEL, value: "claude-opus-4-8" }
+                - { name: LLM_EVAL_JUDGE_MODEL, value: "claude-opus-4-8" }
+                - { name: LLM_EVAL_METRICS_BACKEND, value: "otlp" }
+                # In-cluster OTLP/HTTP receiver on the otel-lgtm service.
+                - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-lgtm.otel-demo:4318" }
+                - { name: LLM_EVAL_DATASET_VERSION, value: "v1" }
+                # Persist drift history on an emptyDir within the job only; for
+                # cross-run drift in-cluster, mount a PVC at /app/.state instead.
+                - { name: LLM_EVAL_HISTORY, value: "/app/.state/history.jsonl" }
+                - name: ANTHROPIC_API_KEY
+                  valueFrom:
+                    secretKeyRef: { name: llm-eval-secrets, key: ANTHROPIC_API_KEY, optional: true }
+              resources:
+                requests: { cpu: "100m", memory: "256Mi" }
+                limits: { cpu: "1", memory: "512Mi" }
