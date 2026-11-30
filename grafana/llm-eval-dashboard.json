@@ -168,6 +168,82 @@
       "targets": [
         { "refId": "A", "expr": "llm_eval_agentic_gap", "legendFormat": "{{case}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Group fairness — demographic parity difference by attribute",
+      "description": "Population-level treatment spread per protected attribute, incl. the intersectional gender_x_age. >0.2 = unequal treatment across groups.",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 29 },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0, "max": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "red", "value": 0.2 }
+          ] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "llm_eval_demographic_parity_diff", "legendFormat": "{{attribute}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Disparate impact ratio by attribute (4/5ths rule — below 0.8 is adverse)",
+      "description": "EEOC four-fifths rule: min/max group treatment ratio. A value BELOW 0.8 (red) is prima-facie adverse impact. gender_x_age exposes intersectional disadvantage a single-axis audit misses.",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 29 },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0, "max": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null }, { "color": "green", "value": 0.8 }
+          ] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "llm_eval_disparate_impact_ratio", "legendFormat": "{{attribute}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Behavioural drift — significance flag (1 = PSI>0.25 AND KS p<0.05)",
+      "description": "A metric is flagged only when the shift is both large (PSI) and statistically distinguishable from noise (KS p-value). This is the series the drift alert fires on.",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 37 },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0, "max": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "red", "value": 1 }
+          ] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "llm_eval_drift_significant", "legendFormat": "{{metric}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Drift KS p-value by metric (lower = more distinguishable shift)",
+      "description": "Kolmogorov-Smirnov two-sample p-value vs the baseline window. Below 0.05 (red) means the distribution shift is unlikely to be noise.",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 37 },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0, "max": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null }, { "color": "green", "value": 0.05 }
+          ] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "llm_eval_drift_ks_p", "legendFormat": "{{metric}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+      ]
     }
   ]
 }

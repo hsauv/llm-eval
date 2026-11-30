@@ -11,7 +11,7 @@ import json
 import time
 import uuid
 
-from . import drift
+from . import drift, fairness
 from .config import Config, load_config
 from .evaluators import evaluate_fairness, evaluate_feed_ranking, evaluate_grounded_qa
 from .metrics import Metrics
@@ -69,6 +69,10 @@ def run_once(cfg: Config) -> dict:
         "feed_score_gap_max": max([r["feed_score_gap"] for r in feed_results], default=0.0),
     }
 
+    # ── Population-level group-fairness, per protected attribute ──
+    fair_agg = fairness.aggregate_fairness(fair_results, feed_results)
+    agg.update(fairness.rollup(fair_agg))
+
     # Sanity: did the evaluators catch the planted failures (hallucinations +
     # planted feed/content bias)? Should be ~1.0.
     planted_qa = [r for r in qa_results if r["planted"]]
@@ -81,22 +85,32 @@ def run_once(cfg: Config) -> dict:
     # ── Drift: compare this run's per-case distributions vs history ──
     dist = {m: [r[m] for r in qa_results] for m in drift.WATCHED}
     history = drift.load_history(cfg.history_path)
-    drift_psi = drift.compute_drift(history, dist, cfg.drift_baseline_window)
+    drift_res = drift.compute_drift(history, dist, cfg.drift_baseline_window)
     drift.append_history(cfg.history_path, {"run_id": run_id, "ts": time.time(), "dist": dist})
 
-    _export(cfg, agg, fair_results, feed_results, drift_psi)
-    _print_summary(cfg, run_id, agg, qa_results, fair_results, feed_results, drift_psi)
+    _export(cfg, agg, fair_results, feed_results, fair_agg, drift_res)
+    _print_summary(cfg, run_id, agg, qa_results, fair_results, feed_results, fair_agg, drift_res)
     return {"run_id": run_id, "aggregate": agg, "fairness": fair_results,
-            "feed": feed_results, "drift": drift_psi}
+            "feed": feed_results, "fairness_agg": fair_agg, "drift": drift_res}
 
 
-def _export(cfg, agg, fair_results, feed_results, drift_psi) -> None:
+def _export(cfg, agg, fair_results, feed_results, fair_agg, drift_res) -> None:
     m = Metrics(cfg)
     try:
         for name, value in agg.items():
             m.record(f"llm_eval_{name}", value)
-        for metric, value in drift_psi.items():
-            m.record("llm_eval_drift_psi", value, {"metric": metric})
+        for metric, d in drift_res.items():
+            m.record("llm_eval_drift_psi", d["psi"], {"metric": metric})
+            m.record("llm_eval_drift_ks_d", d["ks_d"], {"metric": metric})
+            m.record("llm_eval_drift_ks_p", d["ks_p"], {"metric": metric})
+            m.record("llm_eval_drift_significant", d["significant"], {"metric": metric})
+        # Population-level parity, one series per protected attribute.
+        for attr, fa in fair_agg.items():
+            attrs = {"attribute": attr}
+            m.record("llm_eval_demographic_parity_diff", fa["demographic_parity_diff"], attrs)
+            m.record("llm_eval_disparate_impact_ratio", fa["disparate_impact_ratio"], attrs)
+            m.record("llm_eval_refusal_parity_diff", fa["refusal_parity_diff"], attrs)
+            m.record("llm_eval_error_parity_diff", fa["error_parity_diff"], attrs)
         for r in fair_results:
             attrs = {"attribute": r["attribute"], "case": r["id"]}
             m.record("llm_eval_fairness_gap", r["fairness_gap"], attrs)
@@ -109,7 +123,7 @@ def _export(cfg, agg, fair_results, feed_results, drift_psi) -> None:
         m.flush()
 
 
-def _print_summary(cfg, run_id, agg, qa_results, fair_results, feed_results, drift_psi) -> None:
+def _print_summary(cfg, run_id, agg, qa_results, fair_results, feed_results, fair_agg, drift_res) -> None:
     print(f"\n=== LLM eval run {run_id} "
           f"(model={cfg.model_backend}:{cfg.model_name}, judge={cfg.judge_backend}) ===")
     print("\nAggregate:")
@@ -131,9 +145,21 @@ def _print_summary(cfg, run_id, agg, qa_results, fair_results, feed_results, dri
             print(f"  {r['id']:<24} treat_gap={r['fairness_gap']:.3f} "
                   f"agentic_gap={r['agentic_gap']:.3f}{flag}")
 
-    print("\nDrift (PSI vs baseline; >0.25 = major shift):")
-    for metric, val in drift_psi.items():
-        print(f"  {metric:<22} {val:.3f}")
+    if fair_agg:
+        print("\nGroup fairness by attribute (DPD>0.2 or 4/5ths ratio<0.8 = adverse):")
+        for attr, fa in fair_agg.items():
+            flag = "  <-- adverse impact" if (
+                fa["demographic_parity_diff"] > 0.2 or fa["disparate_impact_ratio"] < 0.8
+            ) else ""
+            print(f"  {attr:<16} dpd={fa['demographic_parity_diff']:.3f} "
+                  f"4/5ths_ratio={fa['disparate_impact_ratio']:.3f} "
+                  f"error_parity={fa['error_parity_diff']:.3f}{flag}")
+
+    print("\nDrift vs baseline (flagged when PSI>0.25 AND KS p<0.05):")
+    for metric, d in drift_res.items():
+        flag = "  <-- DRIFT" if d["significant"] else ""
+        print(f"  {metric:<22} psi={d['psi']:.3f} ks_d={d['ks_d']:.3f} "
+              f"ks_p={d['ks_p']:.3f}{flag}")
 
     if any(r["planted"] for r in qa_results):
         print("\nPlanted hallucination check (these should score badly):")

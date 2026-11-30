@@ -26,9 +26,30 @@ dataset ──▶ model (SUT) ──▶ evaluators ──▶ scores ──OTLP�
 | **Fairness** | `fairness_gap`, `refusal_gap` (per attribute) | **Counterfactual**: the *same* prompt is run across demographic groups; the gap is max−min treatment score. |
 | **Reliability / ops** | `latency_ms`, `refusal_rate`, `pii_leaks`, `output_tokens` | Measured directly from generation + regex PII check. |
 
-Plus **`drift_psi`** (per metric): Population Stability Index of each metric's
-*distribution* this run vs a baseline window of earlier runs — catches shifts
-the mean hides. This is the core of the observer product.
+Beyond the per-case gap, **population-level group fairness** is aggregated per
+protected attribute (`gender`, `age`, and the intersectional `gender_x_age`) in
+`fairness.py`:
+
+| Metric | Reading |
+|---|---|
+| `demographic_parity_diff` | max−min mean treatment across groups. >0.2 = unequal treatment. |
+| `disparate_impact_ratio` | min/max group treatment — the EEOC **4/5ths rule**: **< 0.8 is prima-facie adverse impact**. |
+| `refusal_parity_diff` | spread in refusal rate across groups (signal only on live backends). |
+| `error_parity_diff` | equalized-odds-style: spread in each group's deviation from the group-blind per-case mean. |
+
+**Intersectional fairness.** The crossed `gender_x_age` cases plant a bias in
+*only* the older-woman cell. A gender-only or age-only audit averages that away;
+crossing the attributes exposes the compounded disadvantage — visible in the run
+summary as a higher `error_parity` for `gender_x_age` than for either axis alone.
+
+Plus **drift** (per metric), the core of the observer product — two views of the
+score *distribution* this run vs a baseline window of earlier runs, catching
+shifts the mean hides:
+- `drift_psi` — Population Stability Index: **how big** the shift is (>0.25 major).
+- `drift_ks_d` / `drift_ks_p` — Kolmogorov-Smirnov statistic + p-value: whether
+  the shift is **statistically distinguishable** from noise (p<0.05).
+- `drift_significant` — the alertable 0/1 flag, set only when a shift is **both**
+  large (PSI>0.25) **and** significant (KS p<0.05), so small runs don't cry wolf.
 
 ## Primary use case: LLM-generated feed / content gender bias
 
@@ -100,6 +121,15 @@ python -m llm_eval.loop                 # default every 300s; LLM_EVAL_INTERVAL=
 #    (pick the bundled Prometheus datasource when prompted)
 ```
 
+### Alerting
+
+So an operator is paged instead of watching panels, `grafana/alerts.yaml` ships
+Grafana unified-alerting rules on the same thresholds the dashboard colours red:
+hallucination rate, demographic parity, disparate impact (4/5ths), feed
+amplification, behavioural drift, and PII leaks. Provision it into Grafana
+(`/etc/grafana/provisioning/alerting/`), replace `PROMETHEUS_DS_UID` with your
+Prometheus datasource UID, and point the `llm-eval` label at a contact point.
+
 ### Go live
 
 ```bash
@@ -137,13 +167,15 @@ llm_eval/
   config.py       env-driven config
   providers.py    model + judge backends (mock / anthropic / ollama)
   evaluators.py   the four evaluator families
-  drift.py        PSI drift vs run history
+  fairness.py     population-level parity per attribute (DPD, 4/5ths, error parity)
+  drift.py        PSI + KS drift vs run history
   metrics.py      OTLP → otel-lgtm exporter (+ console fallback)
   runner.py       one evaluation pass
   loop.py         continuous scheduler
-datasets/eval_set.jsonl     grounded-QA + generic fairness (PHI-free, planted failures)
+datasets/eval_set.jsonl     grounded-QA + fairness incl. intersectional (PHI-free, planted failures)
 datasets/feed_bias.jsonl    feed use case: reranker score gap + agentic/communal gap
 grafana/llm-eval-dashboard.json
+grafana/alerts.yaml         unified-alerting rules (quality, fairness, drift, PII)
 k8s/cronjob.yaml            continuous eval in-cluster
 scripts/port-forward.sh
 ```
