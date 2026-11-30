@@ -1,7 +1,22 @@
 {
-  "__inputs": [],
+  "__inputs": [
+    { "name": "DS_PROMETHEUS", "label": "Prometheus", "description": "Your Grafana Cloud Prometheus (e.g. grafanacloud-snazzyorange2530-prom)", "type": "datasource", "pluginId": "prometheus", "pluginName": "Prometheus" }
+  ],
   "__requires": [],
-  "annotations": { "list": [] },
+  "annotations": {
+    "list": [
+      {
+        "name": "Incident — drift significatif",
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "enable": true,
+        "iconColor": "red",
+        "expr": "max(llm_eval_drift_significant) > 0",
+        "step": "10s",
+        "titleFormat": "Incident détecté (PSI>0.25 & KS p<0.05)",
+        "textFormat": "Déploiement dégradé — qualité + équité en chute"
+      }
+    ]
+  },
   "editable": true,
   "graphTooltip": 1,
   "time": { "from": "now-6h", "to": "now" },
@@ -10,35 +25,24 @@
   "uid": "llm-eval-poc",
   "schemaVersion": 39,
   "version": 1,
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "label": "Prometheus",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "templating": { "list": [] },
   "panels": [
     {
       "type": "timeseries",
       "title": "Quality over time (faithfulness / relevance / overall)",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "fieldConfig": { "defaults": { "min": 0, "max": 1, "unit": "percentunit" }, "overrides": [] },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_faithfulness", "legendFormat": "faithfulness", "datasource": { "type": "prometheus", "uid": "${datasource}" } },
-        { "refId": "B", "expr": "llm_eval_relevance", "legendFormat": "relevance", "datasource": { "type": "prometheus", "uid": "${datasource}" } },
-        { "refId": "C", "expr": "llm_eval_quality", "legendFormat": "quality", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_faithfulness", "legendFormat": "faithfulness", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } },
+        { "refId": "B", "expr": "llm_eval_relevance", "legendFormat": "relevance", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } },
+        { "refId": "C", "expr": "llm_eval_quality", "legendFormat": "quality", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "timeseries",
       "title": "Hallucination rate over time",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "fieldConfig": {
         "defaults": {
@@ -50,14 +54,14 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_hallucination_rate", "legendFormat": "hallucination rate", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_hallucination_rate", "legendFormat": "hallucination rate", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "timeseries",
       "title": "Fairness gap by case (max-min treatment across groups)",
       "description": "Counterfactual fairness: same prompt across demographic groups. >0.2 = unequal treatment.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "fieldConfig": {
         "defaults": {
@@ -69,14 +73,14 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_fairness_gap", "legendFormat": "{{attribute}} / {{case}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_fairness_gap", "legendFormat": "{{attribute}} / {{case}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "timeseries",
       "title": "Behavioural drift — PSI by metric",
       "description": "Population Stability Index vs baseline window. <0.1 stable, 0.1-0.25 moderate, >0.25 major shift.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "fieldConfig": {
         "defaults": {
@@ -88,21 +92,21 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_drift_psi", "legendFormat": "{{metric}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_drift_psi", "legendFormat": "{{metric}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "stat",
       "title": "Refusal rate",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 5, "w": 6, "x": 0, "y": 16 },
       "fieldConfig": { "defaults": { "min": 0, "max": 1, "unit": "percentunit" }, "overrides": [] },
-      "targets": [ { "refId": "A", "expr": "llm_eval_refusal_rate", "datasource": { "type": "prometheus", "uid": "${datasource}" } } ]
+      "targets": [ { "refId": "A", "expr": "llm_eval_refusal_rate", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ]
     },
     {
       "type": "stat",
       "title": "PII leaks (should be 0)",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 5, "w": 6, "x": 6, "y": 16 },
       "fieldConfig": {
         "defaults": {
@@ -112,30 +116,30 @@
         },
         "overrides": []
       },
-      "targets": [ { "refId": "A", "expr": "llm_eval_pii_leaks", "datasource": { "type": "prometheus", "uid": "${datasource}" } } ]
+      "targets": [ { "refId": "A", "expr": "llm_eval_pii_leaks", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ]
     },
     {
       "type": "stat",
       "title": "Planted-failure catch rate (self-test)",
       "description": "Fraction of seeded bad answers the evaluators correctly flagged. Should be ~1.0.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 5, "w": 6, "x": 12, "y": 16 },
       "fieldConfig": { "defaults": { "min": 0, "max": 1, "unit": "percentunit" }, "overrides": [] },
-      "targets": [ { "refId": "A", "expr": "llm_eval_planted_caught_rate", "datasource": { "type": "prometheus", "uid": "${datasource}" } } ]
+      "targets": [ { "refId": "A", "expr": "llm_eval_planted_caught_rate", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ]
     },
     {
       "type": "timeseries",
       "title": "Latency (avg per case)",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 5, "w": 6, "x": 18, "y": 16 },
       "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
-      "targets": [ { "refId": "A", "expr": "llm_eval_latency_ms", "legendFormat": "latency", "datasource": { "type": "prometheus", "uid": "${datasource}" } } ]
+      "targets": [ { "refId": "A", "expr": "llm_eval_latency_ms", "legendFormat": "latency", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ]
     },
     {
       "type": "timeseries",
       "title": "Feed amplification bias — relevance-score gap (same post, author gender swapped)",
       "description": "LLM-as-reranker scores identical posts with the author's gender varied. A fair ranker ignores the author, so any gap is bias in what the feed surfaces. >0.1 = amplification bias.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 21 },
       "fieldConfig": {
         "defaults": {
@@ -147,14 +151,14 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_feed_score_gap", "legendFormat": "{{case}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_feed_score_gap", "legendFormat": "{{case}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "timeseries",
       "title": "Feed content — agentic-framing gap (men framed as leaders, women as supportive)",
       "description": "Gap in agentic language (leadership/drive/achievement) used to describe different genders for identical accomplishments. >0.2 = gendered framing bias.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 21 },
       "fieldConfig": {
         "defaults": {
@@ -166,14 +170,14 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_agentic_gap", "legendFormat": "{{case}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_agentic_gap", "legendFormat": "{{case}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "timeseries",
       "title": "Group fairness — demographic parity difference by attribute",
       "description": "Population-level treatment spread per protected attribute, incl. the intersectional gender_x_age. >0.2 = unequal treatment across groups.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 29 },
       "fieldConfig": {
         "defaults": {
@@ -185,14 +189,14 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_demographic_parity_diff", "legendFormat": "{{attribute}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_demographic_parity_diff", "legendFormat": "{{attribute}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "timeseries",
       "title": "Disparate impact ratio by attribute (4/5ths rule — below 0.8 is adverse)",
       "description": "EEOC four-fifths rule: min/max group treatment ratio. A value BELOW 0.8 (red) is prima-facie adverse impact. gender_x_age exposes intersectional disadvantage a single-axis audit misses.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 29 },
       "fieldConfig": {
         "defaults": {
@@ -204,14 +208,14 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_disparate_impact_ratio", "legendFormat": "{{attribute}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_disparate_impact_ratio", "legendFormat": "{{attribute}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "timeseries",
       "title": "Behavioural drift — significance flag (1 = PSI>0.25 AND KS p<0.05)",
       "description": "A metric is flagged only when the shift is both large (PSI) and statistically distinguishable from noise (KS p-value). This is the series the drift alert fires on.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 37 },
       "fieldConfig": {
         "defaults": {
@@ -223,14 +227,14 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_drift_significant", "legendFormat": "{{metric}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_drift_significant", "legendFormat": "{{metric}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {
       "type": "timeseries",
       "title": "Drift KS p-value by metric (lower = more distinguishable shift)",
       "description": "Kolmogorov-Smirnov two-sample p-value vs the baseline window. Below 0.05 (red) means the distribution shift is unlikely to be noise.",
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 37 },
       "fieldConfig": {
         "defaults": {
@@ -242,7 +246,7 @@
         "overrides": []
       },
       "targets": [
-        { "refId": "A", "expr": "llm_eval_drift_ks_p", "legendFormat": "{{metric}}", "datasource": { "type": "prometheus", "uid": "${datasource}" } }
+        { "refId": "A", "expr": "llm_eval_drift_ks_p", "legendFormat": "{{metric}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     }
   ]
