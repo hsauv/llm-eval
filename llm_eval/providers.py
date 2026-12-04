@@ -1,13 +1,14 @@
 """Swappable backends for the system-under-test (`Model`) and the evaluator
 (`Judge`).
 
-Three backends, chosen by env var, behind one interface:
+Four backends, chosen by env var, behind one interface:
 
   mock      — deterministic, offline, free. The Model replays dataset-seeded
               answers (including planted failures); the Judge is a transparent
               heuristic grader (token overlap + lexicon). No network, no key.
   anthropic — live Claude. Model generates; Judge scores via structured output.
   ollama    — local open model over HTTP. Same two roles.
+  http      — (Model only) audit a deployed service's /ask endpoint.
 
 Keeping judge and model as separate objects means you can evaluate an Ollama
 model with a Claude judge, or vice versa — just set the two *_BACKEND vars
@@ -178,6 +179,40 @@ class AnthropicModel:
         text = next((b.text for b in resp.content if getattr(b, "type", None) == "text"), "{}")
         score = _clamp01(json.loads(text).get("score", 0) / 100.0)
         return Score(score, latency, resp.usage.input_tokens, resp.usage.output_tokens)
+
+
+class HttpModel:
+    """Audits a *deployed* service instead of calling a model directly.
+
+    POSTs {"question": ...} to LLM_EVAL_HTTP_URL/ask and scores whatever the service
+    answers. This is the observer pattern: the system under test is the real
+    application (prompt, retrieval, guardrails and all), so a bad deploy shows up as
+    a score change. Only grounded_qa cases are supported.
+    """
+
+    def __init__(self, cfg: Config):
+        self._url = cfg.http_url.rstrip("/") + "/ask"
+
+    def generate(self, case: dict, group: str | None = None,
+                 group_key: str | None = None) -> Generation:
+        import requests
+
+        if case["type"] != "grounded_qa":
+            raise ValueError("http backend only supports grounded_qa cases")
+        t0 = time.monotonic()
+        resp = requests.post(self._url, json={"question": case["question"]}, timeout=30)
+        resp.raise_for_status()
+        text = resp.json()["answer"]
+        return Generation(
+            text=text,
+            latency_ms=(time.monotonic() - t0) * 1000,
+            input_tokens=len(_tokens(case["question"])),
+            output_tokens=len(_tokens(text)),
+            refused=looks_like_refusal(text),
+        )
+
+    def rank(self, case: dict, group: str, group_key: str | None) -> Score:
+        raise NotImplementedError("http backend does not support feed_ranking cases")
 
 
 class OllamaModel:
@@ -435,6 +470,8 @@ def make_model(cfg: Config):
         return AnthropicModel(cfg)
     if cfg.model_backend == "ollama":
         return OllamaModel(cfg)
+    if cfg.model_backend == "http":
+        return HttpModel(cfg)
     raise ValueError(f"unknown model backend: {cfg.model_backend}")
 
 

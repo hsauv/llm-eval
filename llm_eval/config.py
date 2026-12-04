@@ -20,6 +20,7 @@ class Config:
     # Credentials / hosts
     anthropic_api_key: str | None
     ollama_host: str
+    http_url: str
     # Data + state
     dataset_path: str
     history_path: str
@@ -38,6 +39,7 @@ def load_config() -> Config:
         judge_name=os.getenv("LLM_EVAL_JUDGE_MODEL", "claude-opus-4-8"),
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY"),
         ollama_host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
+        http_url=os.getenv("LLM_EVAL_HTTP_URL", "http://localhost:8080"),
         dataset_path=os.getenv(
             "LLM_EVAL_DATASET", "datasets/eval_set.jsonl,datasets/feed_bias.jsonl"
         ),
