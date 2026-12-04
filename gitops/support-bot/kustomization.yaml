@@ -1,0 +1,31 @@
+# Argo CD syncs this directory. NO IMAGE BUILD: the bot's source is shipped as a ConfigMap
+# (generated from ../../support_bot) and runs on the stock python image.
+#
+# THE DEMO KNOBS ARE THE LITERALS BELOW — a "performance optimisation" commit changes them,
+# Argo CD rolls it out, llm-eval measures the result. Changing any file in support_bot/ also
+# rolls the pods (the ConfigMap name carries a content hash).
+#
+# Needs Argo CD's kustomize.buildOptions = "--load-restrictor LoadRestrictionsNone" (set by
+# Terraform) because the code files live outside this directory. To render locally:
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone gitops/support-bot
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: support-bot
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+
+configMapGenerator:
+  - name: support-bot-config
+    literals:
+      - BOT_TOP_K=5
+      - BOT_CONTEXT_CHARS=0
+      - BOT_PROMPT_VERSION=v1
+      - BOT_ENV=poc
+  - name: support-bot-code
+    files:
+      - __init__.py=../../support_bot/__init__.py
+      - app.py=../../support_bot/app.py
+      - bot.py=../../support_bot/bot.py
+      - kb.py=../../support_bot/kb.py

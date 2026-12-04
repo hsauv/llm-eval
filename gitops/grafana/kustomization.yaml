@@ -1,0 +1,14 @@
+# Argo CD syncs this directory into Grafana Cloud via the Grafana Operator.
+# dashboards.yaml / alert-rules.yaml / recording-rules.yaml are GENERATED from ../../grafana by
+#   python scripts/gen_grafana_gitops.py
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: grafana-operator
+resources:
+  - grafana.yaml
+  - folder.yaml
+  - contact-point.yaml
+  - notification-policy.yaml
+  - dashboards.yaml
+  - alert-rules.yaml
+  - recording-rules.yaml
