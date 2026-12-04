@@ -8,39 +8,19 @@ resource "kubernetes_namespace_v1" "argocd" {
 }
 
 locals {
-  argocd_app = {
-    apiVersion = "argoproj.io/v1alpha1"
-    kind       = "Application"
-    metadata   = { name = "support-bot", namespace = "argocd" }
-    spec = {
+  argocd_apps = {
+    "support-bot" = {
+      namespace   = "argocd"
       project     = "default"
       destination = { server = "https://kubernetes.default.svc", namespace = "support-bot" }
-      source = {
-        repoURL        = var.gitops_repo_url
-        targetRevision = var.gitops_repo_revision
-        path           = "gitops/support-bot"
-      }
-      syncPolicy = {
-        automated   = { prune = true, selfHeal = true }
-        syncOptions = ["CreateNamespace=true"]
-      }
+      source      = { repoURL = var.gitops_repo_url, targetRevision = var.gitops_repo_revision, path = "gitops/support-bot" }
+      syncPolicy  = { automated = { prune = true, selfHeal = true }, syncOptions = ["CreateNamespace=true"] }
     }
-  }
-}
-
-locals {
-  argocd_grafana_app = {
-    apiVersion = "argoproj.io/v1alpha1"
-    kind       = "Application"
-    metadata   = { name = "grafana-cloud", namespace = "argocd" }
-    spec = {
+    "grafana-cloud" = {
+      namespace   = "argocd"
       project     = "default"
       destination = { server = "https://kubernetes.default.svc", namespace = "grafana-operator" }
-      source = {
-        repoURL        = var.gitops_repo_url
-        targetRevision = var.gitops_repo_revision
-        path           = "gitops/grafana"
-      }
+      source      = { repoURL = var.gitops_repo_url, targetRevision = var.gitops_repo_revision, path = "gitops/grafana" }
       syncPolicy = {
         automated   = { prune = true, selfHeal = true }
         syncOptions = ["CreateNamespace=true"]
@@ -55,7 +35,7 @@ resource "helm_release" "argocd" {
   namespace  = kubernetes_namespace_v1.argocd.metadata[0].name
   repository = "https://argoproj.github.io/argo-helm"
   chart      = "argo-cd"
-  version    = "~> 8.0"
+  version    = "8.6.4"
 
   values = [yamlencode({
     # Poll Git every 30s so the demo does not wait 3 minutes (a webhook is better in real life).
@@ -107,6 +87,18 @@ resource "helm_release" "argocd" {
       subscriptions = [{ recipients = ["grafana"], triggers = ["on-deployed"] }]
     }
 
-    extraObjects = [local.argocd_app, local.argocd_grafana_app]
   })]
+}
+
+# Applications are a separate release: they need the CRDs that the argo-cd release installs.
+resource "helm_release" "argocd_apps" {
+  name       = "argocd-apps"
+  namespace  = kubernetes_namespace_v1.argocd.metadata[0].name
+  repository = "https://argoproj.github.io/argo-helm"
+  chart      = "argocd-apps"
+  version    = "2.0.10"
+
+  values = [yamlencode({ applications = local.argocd_apps })]
+
+  depends_on = [helm_release.argocd]
 }

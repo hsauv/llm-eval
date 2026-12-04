@@ -15,6 +15,7 @@ resources:
   - namespace.yaml
   - deployment.yaml
   - service.yaml
+  - loadgen.yaml
 
 configMapGenerator:
   - name: support-bot-config

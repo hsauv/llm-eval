@@ -8,7 +8,7 @@ Both the app **and the Grafana Cloud configuration** are deployed by Argo CD: tw
 (gitops/support-bot) and `grafana-cloud` (gitops/grafana, reconciled into Grafana Cloud by the Grafana Operator).
 
 Cast: **support-bot** (RAG support assistant, instrumented with OpenTelemetry), deployed by
-**Argo CD** from `gitops/support-bot/`; **Alloy** managed by **Fleet Management**; the
+**Argo CD** from `gitops/support-bot/`; **Alloy** collectors (k8s-monitoring chart) registered in **Fleet Management**; the
 **llm-eval** CronJob auditing the live bot; **Grafana Cloud** showing all of it, defined in Terraform.
 
 ## Before you go on stage (T-15 min)
@@ -25,7 +25,7 @@ Cast: **support-bot** (RAG support assistant, instrumented with OpenTelemetry), 
 |---|---|---|
 | 1 | "Support bot in production, GitOps-deployed." Show Argo CD app **Synced / Healthy**. | Green app tree, 2 pods. |
 | 2 | Dashboard: faithfulness ≈ 0.85, hallucination ≈ 0.15, latency ≈ 440 ms, drift 0. Open a trace. | `ask → retrieve → generate` spans, `bot.top_k=5`. |
-| 3 | **Fleet control.** In Fleet Management edit pipeline `llm-eval-poc-llm-eval-otlp` (e.g. add a batch size) and save. | Alloy picks it up in ~60 s, no redeploy, no kubectl. |
+| 3 | **Fleet control.** In Fleet Management open a `k8s-monitoring-alloy-*` collector, then add or edit a pipeline attached to it (e.g. match `env=poc`) and save. | Alloy picks it up in ~60 s, no redeploy, no kubectl. |
 | 4 | "Someone ships a *latency optimisation*." Edit `gitops/support-bot/kustomization.yaml`: `BOT_TOP_K=1`, `BOT_CONTEXT_CHARS=70`, `BOT_PROMPT_VERSION=v2`. Commit + push. | Argo CD syncs within ~30 s; blue **deploy annotation** lands on every panel. |
 | 5 | "Latency just improved 4×. Ship it?" Point at latency ≈ 100 ms. | Looks like a win. |
 | 6 | Wait for the next run (≤2 min). | Faithfulness → ~0.58, hallucination → ~0.42, **PII leak = 1** (invented phone number), outcome panel shows red *ungrounded* bars, **drift fires**, alerts go out. |

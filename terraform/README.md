@@ -5,14 +5,14 @@ EKS (VPC, managed nodes, EBS CSI)
  ├─ Alloy (Helm) ── remotecfg ──▶ Grafana Cloud Fleet Management ◀── Terraform pipelines
  │    ├─ pipeline k8s-metrics   → cAdvisor + Alloy self metrics → Cloud Prometheus
  │    └─ pipeline llm-eval-otlp → OTLP receiver :4318 → Cloud OTLP gateway
- └─ llm-eval CronJob (+ PVC for drift history) ── OTLP ──▶ Alloy
+ └─ llm-eval CronJob (+ PVC for drift history) ── OTLP ──▶ Alloy receiver
 Grafana Cloud content (folder, dashboard, alert + recording rules, contact point, policy) is NOT here:
 it lives in ../gitops/grafana and is reconciled by the Grafana Operator via Argo CD (see below)
 ```
 
-Alloy is deployed with only a `remotecfg` block; what it runs is defined by the Fleet
-Management pipelines in `fleet.tf` / `alloy/*.alloy`, so changing collection is a
-`terraform apply`, not a redeploy.
+Telemetry is collected by Grafana's `k8s-monitoring` chart (`k8s_monitoring.tf`): cluster metrics,
+pod logs, events and an OTLP receiver (Application Observability). Its Alloy collectors register in
+Fleet Management, where they can be inspected and extended with extra pipelines.
 
 ## Prerequisites
 - `terraform`, `aws`, `kubectl`, `helm`; AWS credentials for the target account (SSO profile). No Docker:

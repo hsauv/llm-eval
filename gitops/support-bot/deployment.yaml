@@ -35,7 +35,7 @@ spec:
             - { name: HOME, value: /tmp }
             - { name: PIP_DISABLE_PIP_VERSION_CHECK, value: "1" }
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
-              value: http://alloy.monitoring.svc.cluster.local:4318
+              value: http://k8s-monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
           volumeMounts:
             - { name: code, mountPath: /app/support_bot, readOnly: true }
           # pip install takes up to a minute on a cold node.

@@ -1,0 +1,46 @@
+# Light, steady traffic (~1 request / 3 s) so the bot always has telemetry to show in
+# Application Observability. Stock python image, no pip install (stdlib only).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: support-bot-loadgen
+  labels: { app: support-bot-loadgen }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: support-bot-loadgen }
+  template:
+    metadata:
+      labels: { app: support-bot-loadgen }
+    spec:
+      containers:
+        - name: loadgen
+          image: python:3.12-slim
+          command:
+            - python
+            - -u
+            - -c
+            - |
+              import json, random, time, urllib.request
+              QS = ["Can I get a refund on my annual plan?", "How do I cancel my subscription?",
+                    "How do I reset my password?", "Do you offer a free trial?",
+                    "What payment methods do you accept?", "How do I contact support?",
+                    "Can I change my plan later?", "Is my data encrypted?"]
+              while True:
+                  req = urllib.request.Request("http://support-bot:8080/ask",
+                      data=json.dumps({"question": random.choice(QS)}).encode(),
+                      headers={"Content-Type": "application/json"})
+                  try:
+                      urllib.request.urlopen(req, timeout=10).read()
+                  except Exception as e:
+                      print("request failed:", e)
+                  time.sleep(random.uniform(1, 5))
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }

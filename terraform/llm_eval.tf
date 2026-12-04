@@ -115,7 +115,7 @@ resource "kubernetes_cron_job_v1" "llm_eval" {
               }
               env {
                 name  = "OTEL_EXPORTER_OTLP_ENDPOINT"
-                value = "http://alloy.monitoring.svc.cluster.local:4318"
+                value = local.k8smon_receiver_endpoint
               }
               env {
                 name  = "LLM_EVAL_HISTORY"
@@ -179,5 +179,5 @@ resource "kubernetes_cron_job_v1" "llm_eval" {
     }
   }
 
-  depends_on = [helm_release.alloy]
+  depends_on = [helm_release.k8s_monitoring]
 }
