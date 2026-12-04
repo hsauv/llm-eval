@@ -1,0 +1,14 @@
+# cp terraform.tfvars.example terraform.tfvars   (gitignored)
+# Secrets go in the environment, not here:
+#   export TF_VAR_grafana_cloud_bootstrap_token=glc_...
+#   export TF_VAR_anthropic_api_key=sk-ant-...   # only for anthropic backends
+aws_region            = "eu-west-1"
+grafana_stack_slug    = "your-stack-slug"
+grafana_otlp_endpoint = "https://otlp-gateway-prod-eu-west-2.grafana.net/otlp"
+alert_email           = "you@example.com"
+
+# Cluster made in the AWS console? Set its name; Terraform then creates no VPC/EKS.
+# existing_cluster_name = "my-console-cluster"
+# persist_drift_history = false   # if the cluster has no EBS CSI driver
+# EKS Auto Mode cluster (EBS driver is built in, different provisioner name):
+# storage_provisioner = "ebs.csi.eks.amazonaws.com"
