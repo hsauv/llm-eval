@@ -3,3 +3,18 @@ __pycache__/
 *.pyc
 .state/
 .env
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+.terraform.tfstate.lock.info
+
+# Saved Terraform plans can contain secrets
+*.tfplan
+
+# Local environment notes (account IDs, cluster/stack names): keep out of a public repo
+CLAUDE.md
