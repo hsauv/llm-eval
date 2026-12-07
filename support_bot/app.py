@@ -15,6 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from opentelemetry import metrics, trace
+from opentelemetry.trace import SpanKind
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -57,7 +58,12 @@ log = logging.getLogger("support_bot")
 
 def answer(question: str) -> dict:
     t0 = time.monotonic()
-    with tracer.start_as_current_span("ask") as span:
+    # SERVER/CLIENT span kinds matter: Application Observability derives its RED metrics and
+    # service graph from them (INTERNAL spans are ignored).
+    with tracer.start_as_current_span("POST /ask", kind=SpanKind.SERVER) as span:
+        span.set_attribute("http.request.method", "POST")
+        span.set_attribute("http.route", "/ask")
+        span.set_attribute("http.response.status_code", 200)
         span.set_attribute("bot.top_k", SETTINGS["top_k"])
         span.set_attribute("bot.prompt_version", SETTINGS["prompt_version"])
         span.set_attribute("bot.context_chars", SETTINGS["context_chars"])
@@ -66,7 +72,8 @@ def answer(question: str) -> dict:
             chunks = bot.truncate(bot.retrieve(question, SETTINGS["top_k"]), SETTINGS["context_chars"])
             rs.set_attribute("retrieval.chunks", len(chunks))
             rs.set_attribute("retrieval.ids", ",".join(c["id"] for c in chunks))
-        with tracer.start_as_current_span("generate") as gs:
+        with tracer.start_as_current_span("generate", kind=SpanKind.CLIENT) as gs:
+            gs.set_attribute("peer.service", "llm-provider")  # shows as a node in the service graph
             time.sleep(0.05 + 0.03 * len(chunks))  # token cost scales with context length
             text, outcome = bot.generate(question, chunks, SETTINGS["prompt_version"])
             gs.set_attribute("generation.outcome", outcome)
