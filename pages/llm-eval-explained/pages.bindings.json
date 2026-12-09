@@ -1,0 +1,110 @@
+{
+  "faithfulness": {
+    "title": "Latest faithfulness score from the auditor (latest run, last 16 min, 1 = fully grounded)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(last_over_time(llm_eval_faithfulness[16m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "hallucination": {
+    "title": "Latest share of answers with an unsupported claim (latest run, last 16 min)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(last_over_time(llm_eval_hallucination_rate[16m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "quality": {
+    "title": "Latest answer quality score: relevance, helpfulness, coherence (latest run, last 16 min)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(last_over_time(llm_eval_quality[16m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "pii": {
+    "title": "Latest count of PII leaks found in answers (latest run, last 16 min)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(last_over_time(llm_eval_pii_leaks[16m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "parity": {
+    "title": "Latest worst-case demographic parity difference between groups (latest run, last 16 min)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(last_over_time(llm_eval_demographic_parity_diff_max[16m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "impact": {
+    "title": "Latest worst-case disparate impact ratio, 4/5ths rule (latest run, last 16 min)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "min(last_over_time(llm_eval_disparate_impact_min[16m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "drift": {
+    "title": "Whether any score drifted significantly versus its baseline (latest run, last 16 min, 1 = yes)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(max_over_time(llm_eval_drift_significant[16m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "botConfig": {
+    "title": "Bot settings (prompt version, top_k) with answers served in the last 15 min",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "sum by (prompt_version, top_k) (increase(support_bot_requests_total[15m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "faithfulnessTs": {
+    "title": "Faithfulness score over the selected time range",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(llm_eval_faithfulness)",
+      "range": true,
+      "legendFormat": "faithfulness"
+    }
+  },
+  "hallucinationTs": {
+    "title": "Hallucination rate over the selected time range",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(llm_eval_hallucination_rate)",
+      "range": true,
+      "legendFormat": "hallucination rate"
+    }
+  },
+  "qualityTs": {
+    "title": "Answer quality over the selected time range",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(llm_eval_quality)",
+      "range": true,
+      "legendFormat": "quality"
+    }
+  },
+  "outcomesTs": {
+    "title": "Support-bot answers per 5 min by outcome: grounded, ungrounded or handoff",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "sum by (outcome) (increase(support_bot_requests_total[5m]))",
+      "range": true,
+      "legendFormat": "{{outcome}}"
+    }
+  }
+}
