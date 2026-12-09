@@ -20,9 +20,9 @@ resources:
 configMapGenerator:
   - name: support-bot-config
     literals:
-      - BOT_TOP_K=5
-      - BOT_CONTEXT_CHARS=0
-      - BOT_PROMPT_VERSION=v1
+      - BOT_TOP_K=1
+      - BOT_CONTEXT_CHARS=70
+      - BOT_PROMPT_VERSION=v2
       - BOT_ENV=poc
   - name: support-bot-code
     files:
