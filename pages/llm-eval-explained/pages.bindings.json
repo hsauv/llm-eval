@@ -62,15 +62,6 @@
       "format": "table"
     }
   },
-  "botConfig": {
-    "title": "Bot settings (prompt version, top_k) with answers served in the last 15 min",
-    "datasourceUid": "grafanacloud-prom",
-    "query": {
-      "expr": "sum by (prompt_version, top_k) (increase(support_bot_requests_total[15m]))",
-      "instant": true,
-      "format": "table"
-    }
-  },
   "faithfulnessTs": {
     "title": "Faithfulness score over the selected time range",
     "datasourceUid": "grafanacloud-prom",
@@ -87,15 +78,6 @@
       "expr": "max(llm_eval_hallucination_rate)",
       "range": true,
       "legendFormat": "hallucination rate"
-    }
-  },
-  "qualityTs": {
-    "title": "Answer quality over the selected time range",
-    "datasourceUid": "grafanacloud-prom",
-    "query": {
-      "expr": "max(llm_eval_quality)",
-      "range": true,
-      "legendFormat": "quality"
     }
   },
   "outcomesTs": {
@@ -130,6 +112,69 @@
     "datasourceUid": "grafanacloud-prom",
     "query": {
       "expr": "max_over_time(max(llm_eval_quality)[24h:1m])",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "p95Now": {
+    "title": "Support-bot p95 request latency in ms over the last 5 min",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "histogram_quantile(0.95, sum by (le) (rate(support_bot_request_duration_milliseconds_bucket[5m])))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "p95Before": {
+    "title": "Support-bot p95 request latency in ms over a 5 min window ending 1 hour ago",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "histogram_quantile(0.95, sum by (le) (rate(support_bot_request_duration_milliseconds_bucket[5m] offset 1h)))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "errorShare": {
+    "title": "Share of /ask requests whose server span ended in error over the last 15 min",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "(sum(increase(traces_span_metrics_calls_total{service_name=\"support-bot\",span_name=\"POST /ask\",status_code=\"STATUS_CODE_ERROR\"}[15m])) or vector(0)) / sum(increase(traces_span_metrics_calls_total{service_name=\"support-bot\",span_name=\"POST /ask\"}[15m]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "podRestarts": {
+    "title": "Container restarts across support-bot pods",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"support-bot\"})",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "podsRunning": {
+    "title": "Support-bot pods in the Running phase (includes the load generator)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "sum(kube_pod_status_phase{namespace=\"support-bot\",phase=\"Running\"})",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "podsNotRunning": {
+    "title": "Support-bot pods not Running (Pending, Failed or Unknown)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "sum(kube_pod_status_phase{namespace=\"support-bot\",phase=~\"Pending|Failed|Unknown\"})",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "ungroundedShare": {
+    "title": "Share of support-bot answers marked ungrounded over the last 15 min",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "sum(increase(support_bot_requests_total{outcome=\"ungrounded\"}[15m])) / sum(increase(support_bot_requests_total[15m]))",
       "instant": true,
       "format": "table"
     }

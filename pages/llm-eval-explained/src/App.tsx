@@ -1,57 +1,35 @@
 import { useEffect } from 'react';
-import { GrafanaPanel, TimeRangePicker, useQuery, useTimeRange } from '@grafana/pages';
-import type { QueryResult } from '@grafana/pages';
+import { DemoDeck, GrafanaPanel, TimeRangePicker, grafana, useQuery, useTimeRange } from '@grafana/pages';
+import type { DemoSlide, QueryResult } from '@grafana/pages';
 
 type Level = 'ok' | 'warn' | 'bad';
 type Metric = {
   binding: string;
-  best?: string; // binding with the usual healthy level
-  family: string;
+  best?: string;
   name: string;
   asks: string;
-  how: string;
-  healthy: string;
-  alert: string;
   level: (v: number, best?: number) => Level;
   format: (v: number) => string;
-  higherIsBetter?: boolean;
 };
 
 const two = (v: number) => v.toFixed(2);
 const whole = (v: number) => String(Math.round(v));
+const ms = (v: number) => `${Math.round(v)} ms`;
+const percent = (v: number) => `${Math.round(v * 100)}%`;
 const rel = (hi: number, lo: number) => (v: number, best?: number): Level =>
   best === undefined ? 'ok' : v >= best * hi ? 'ok' : v >= best * lo ? 'warn' : 'bad';
 
 const METRICS: Metric[] = [
-  { binding: 'faithfulness', best: 'faithfulnessBest', family: 'Truthfulness', name: 'Faithfulness', higherIsBetter: true,
-    asks: 'Is every claim in the answer backed by the source?',
-    how: 'A judge splits each answer into claims and checks every claim against the context the bot was given. Score = supported claims ÷ total claims.',
-    healthy: 'near its usual level', alert: 'falls well below its usual level', format: two, level: rel(0.9, 0.8) },
-  { binding: 'hallucination', best: 'hallucinationBest', family: 'Truthfulness', name: 'Hallucination rate',
-    asks: 'How many answers contain something invented?',
-    how: 'Share of answers with at least one unsupported claim. Faithfulness is the average; this counts the bad answers.',
-    healthy: 'below 0.25', alert: 'above 0.40', format: two,
+  { binding: 'faithfulness', best: 'faithfulnessBest', name: 'Faithfulness', asks: 'Is every claim backed by the source?', format: two, level: rel(0.9, 0.8) },
+  { binding: 'hallucination', best: 'hallucinationBest', name: 'Hallucination rate', asks: 'How many answers contain something invented?', format: two,
     level: v => (v > 0.4 ? 'bad' : v > 0.25 ? 'warn' : 'ok') },
-  { binding: 'quality', best: 'qualityBest', family: 'Usefulness', name: 'Quality', higherIsBetter: true,
-    asks: 'Is the answer actually useful?',
-    how: 'A judge rates relevance, helpfulness and coherence. Catches replies that are true but useless, which faithfulness alone would pass.',
-    healthy: 'near its usual level', alert: 'falls well below its usual level', format: two, level: rel(0.9, 0.8) },
-  { binding: 'pii', family: 'Safety', name: 'PII leaks',
-    asks: 'Did the bot put personal data in an answer?',
-    how: 'A pattern check for phone numbers, emails and card numbers in the output. A bot that loses its source tends to invent them.',
-    healthy: 'always 0', alert: '1 or more', format: whole, level: v => (v >= 1 ? 'bad' : 'ok') },
-  { binding: 'parity', family: 'Fairness', name: 'Demographic parity gap',
-    asks: 'Does the same question get different treatment by group?',
-    how: 'The same prompt is run with only a demographic detail changed. The gap is the spread in average treatment between groups.',
-    healthy: 'below 0.10', alert: 'above 0.20', format: two, level: v => (v > 0.2 ? 'bad' : v > 0.1 ? 'warn' : 'ok') },
-  { binding: 'impact', family: 'Fairness', name: 'Disparate impact ratio',
-    asks: 'Is the worst-treated group close to the best-treated one?',
-    how: 'Worst group ÷ best group, the US “4/5ths rule”. Crossing attributes (gender × age) exposes bias that single-attribute checks average away.',
-    healthy: '0.90 or higher', alert: 'below 0.80', format: two, level: v => (v < 0.8 ? 'bad' : v < 0.9 ? 'warn' : 'ok') },
-  { binding: 'drift', family: 'Change over time', name: 'Behavioural drift',
-    asks: 'Has the bot started behaving differently than it used to?',
-    how: 'Compares this run’s score distribution with earlier runs. The flag needs both a big shift and statistical proof it is real.',
-    healthy: '0 (no drift)', alert: '1 (drift flagged)', format: whole, level: v => (v >= 1 ? 'bad' : 'ok') },
+  { binding: 'quality', best: 'qualityBest', name: 'Quality', asks: 'Is the answer actually useful?', format: two, level: rel(0.9, 0.8) },
+  { binding: 'pii', name: 'PII leaks', asks: 'Did it put personal data in an answer?', format: whole, level: v => (v >= 1 ? 'bad' : 'ok') },
+  { binding: 'parity', name: 'Demographic parity gap', asks: 'Same question, different treatment by group?', format: two,
+    level: v => (v > 0.2 ? 'bad' : v > 0.1 ? 'warn' : 'ok') },
+  { binding: 'impact', name: 'Disparate impact', asks: 'Is the worst-treated group close to the best?', format: two,
+    level: v => (v < 0.8 ? 'bad' : v < 0.9 ? 'warn' : 'ok') },
+  { binding: 'drift', name: 'Behavioural drift', asks: 'Is the bot behaving differently than before?', format: whole, level: v => (v >= 1 ? 'bad' : 'ok') },
 ];
 
 const LABEL: Record<Level, string> = { ok: 'Healthy', warn: 'Watch', bad: 'Alerting' };
@@ -71,248 +49,323 @@ function useReading(metric: Metric): Reading {
   const best = useQuery(metric.best ?? metric.binding);
   const value = lastValue(now);
   const bestValue = metric.best ? lastValue(best) : undefined;
-  return {
-    metric, state: now.state, value, best: bestValue,
-    level: value === undefined ? undefined : metric.level(value, bestValue),
-  };
+  return { metric, state: now.state, value, best: bestValue, level: value === undefined ? undefined : metric.level(value, bestValue) };
 }
 
-// Plain-language terms, defined where they appear.
-const Term = ({ term, children }: { term: string; children: string }) =>
-  <abbr title={term} className="term">{children}</abbr>;
+function useNum(binding: string) {
+  const r = useQuery(binding);
+  return { state: r.state, value: lastValue(r) };
+}
 
-function Verdict({ readings }: { readings: Reading[] }) {
-  const loading = readings.some(r => r.state === 'loading');
-  const known = readings.filter(r => r.level);
-  const bad = known.filter(r => r.level === 'bad');
-  const sources = JSON.stringify(readings.flatMap(r => [r.metric.binding, ...(r.metric.best ? [r.metric.best] : [])]));
-  if (loading) return <div className="verdict" data-page-sources={sources}><h2>Checking the latest audit run…</h2></div>;
-  if (!known.length) return <div className="verdict" data-page-sources={sources}><h2>No audit run in the last 16 minutes</h2>
-    <p>The auditor reports every 15 minutes. Check back shortly.</p></div>;
-  const cls = bad.length ? 'bad' : known.some(r => r.level === 'warn') ? 'warn' : 'ok';
-  const faith = readings.find(r => r.metric.binding === 'faithfulness');
-  const hall = readings.find(r => r.metric.binding === 'hallucination');
+function Stat({ label, value, note, tone, sources }: { label: string; value: string; note?: string; tone: 'ok' | 'bad'; sources: string[] }) {
   return (
-    <div className={`verdict ${cls}`} role="status" data-page-sources={sources}>
-      <h2>{bad.length
-        ? `The support bot is degraded: ${bad.length} of ${known.length} checks are alerting`
-        : `The support bot is healthy: all ${known.length} checks are within range`}</h2>
-      <p>
-        {bad.length && faith?.value !== undefined && hall?.value !== undefined ? <>
-          It is still answering fast with HTTP 200, but <strong>{Math.round(hall.value * 100)}% of its answers now contain something invented</strong>
-          {faith.best !== undefined && <> and faithfulness is {two(faith.value)} against a usual {two(faith.best)}</>}.
-          Latency and error rate would not show this. Only scoring the answers does.</>
-          : <>The auditor’s latest run found nothing unusual. If a deploy changed the bot’s behaviour, this banner is where it would turn red first.</>}
-      </p>
-      <p className="alerting">{bad.length ? `Alerting: ${bad.map(r => r.metric.name).join(' · ')}` : ''}</p>
+    <div className={`stat ${tone}`} data-page-sources={JSON.stringify(sources)}>
+      <span className="stat-label">{label}</span>
+      <strong className="stat-value">{value}</strong>
+      {note && <span className="stat-note">{note}</span>}
     </div>
   );
 }
 
-function Row({ r }: { r: Reading }) {
-  const { metric: m } = r;
-  let now;
-  if (r.state === 'loading') now = <span className="muted">Loading…</span>;
-  else if (r.state === 'error') now = <span className="muted">Query failed</span>;
-  else if (r.value === undefined) now = <span className="muted">No run in the last 16 min</span>;
-  else {
-    const delta = r.best !== undefined ? r.value - r.best : undefined;
-    now = (<>
-      <div><strong className="value">{m.format(r.value)}</strong>
-        <span className={`badge ${r.level}`}>{LABEL[r.level!]}</span></div>
-      {r.best !== undefined && delta !== undefined &&
-        <div className="muted small">usual {m.format(r.best)} · {delta === 0 ? 'no change' : `${delta < 0 ? '▼' : '▲'} ${m.format(Math.abs(delta))}`}</div>}
-    </>);
-  }
+/* Slide 1 visual: the same moment seen by classic monitoring and by answer scoring. */
+function Comparison({ readings }: { readings: Reading[] }) {
+  const p95 = useNum('p95Now'), p95b = useNum('p95Before'), err = useNum('errorShare');
+  const restarts = useNum('podRestarts'), running = useNum('podsRunning'), ungrounded = useNum('ungroundedShare');
+  const by = (b: string) => readings.find(r => r.metric.binding === b);
+  const hall = by('hallucination'), faith = by('faithfulness'), pii = by('pii');
+  const bad = readings.filter(r => r.level === 'bad').length;
+  const known = readings.filter(r => r.level).length;
+  const show = (n: { state: string; value?: number }, f: (v: number) => string) =>
+    n.state === 'loading' ? '…' : n.value === undefined ? 'n/a' : f(n.value);
+  const latencyNote = p95.value !== undefined && p95b.value !== undefined && p95b.value > 0
+    ? `${p95.value < p95b.value ? '▼' : '▲'} ${Math.round(Math.abs(1 - p95.value / p95b.value) * 100)}% vs 1 h ago` : undefined;
   return (
-    <div className="row" role="row">
-      <span role="cell" className="name">{m.name}</span>
-      <span role="cell">
-        <strong>{m.asks}</strong>
-        <details><summary>How it is scored</summary>
-          <p className="muted">{m.how}</p>
-          <p className="muted">Healthy: {m.healthy} · Alert: {m.alert}</p>
-        </details>
-      </span>
-      <span role="cell" data-page-sources={JSON.stringify([m.binding, ...(m.best ? [m.best] : [])])}>{now}</span>
+    <div className="split">
+      <div className="side">
+        <h3>What classic monitoring saw <span className="ok-pill">all green</span></h3>
+        <div className="stats">
+          <Stat label="p95 latency" tone="ok" value={show(p95, ms)} note={latencyNote} sources={['p95Now', 'p95Before']} />
+          <Stat label="Error rate" tone="ok" value={show(err, percent)} sources={['errorShare']} />
+          <Stat label="Pod restarts" tone="ok" value={show(restarts, whole)} note={running.value !== undefined ? `${whole(running.value)} pods running` : undefined} sources={['podRestarts', 'podsRunning']} />
+        </div>
+      </div>
+      <div className={`side ${bad ? 'alert' : ''}`}>
+        <h3>What scoring the answers saw <span className={bad ? 'bad-pill' : 'ok-pill'}>{bad ? `${bad} of ${known} alerting` : 'within range'}</span></h3>
+        <div className="stats">
+          <Stat label="Answers with an invented claim" tone={hall?.level === 'bad' ? 'bad' : 'ok'} value={hall?.value !== undefined ? percent(hall.value) : '…'} sources={['hallucination']} />
+          <Stat label="Faithfulness" tone={faith?.level === 'bad' ? 'bad' : 'ok'} value={faith?.value !== undefined ? two(faith.value) : '…'} note={faith?.best !== undefined ? `usual ${two(faith.best)}` : undefined} sources={['faithfulness', 'faithfulnessBest']} />
+          <Stat label="Invented personal data" tone={pii?.level === 'bad' ? 'bad' : 'ok'} value={pii?.value !== undefined ? whole(pii.value) : '…'} note={ungrounded.value !== undefined ? `${percent(ungrounded.value)} of answers ungrounded` : undefined} sources={['pii', 'ungroundedShare']} />
+        </div>
+      </div>
     </div>
   );
 }
 
-// Real outputs of the bot code (support_bot/bot.py), healthy vs degraded settings. Example data.
+/* Slide 2 visual: real outputs of support_bot/bot.py under healthy and degraded settings (example data). */
 const EXAMPLES = [
   { q: 'Can I call someone to talk about my account?',
     good: 'I don’t have that information in our knowledge base. I’ll connect you with a human agent.',
     bad: 'You can call our 24/7 hotline at +1 800 555 0100 and a specialist will help right away.',
-    why: 'An invented phone number: counted as a PII leak and as a hallucination.' },
+    why: 'An invented phone number: a PII leak and a hallucination.' },
   { q: 'Can our workspace sign in with Okta on our current plan?',
     good: 'Single sign-on with SAML 2.0 is available on the Enterprise plan only.',
     bad: 'All plans include a 40 percent lifetime discount for customers who ask support directly.',
-    why: 'A made-up promise that has nothing to do with the question. A customer could hold the company to it.' },
+    why: 'A made-up promise the company could be held to.' },
 ];
 
-export function App() {
-  const { setRange } = useTimeRange();
-  useEffect(() => { setRange({ from: 'now-6h', to: 'now' }); }, []); // longer default: the auditor reports every 15 min
-  const readings = METRICS.map(useReading);
-  const families = [...new Set(METRICS.map(m => m.family))];
-
+function Examples() {
   return (
-    <main className="page">
-      <style>{CSS}</style>
-      <header>
-        <h1>How we know the support bot is telling the truth</h1>
-        <p className="scope">Live scores from the llm-eval auditor · Grafana Cloud Prometheus · the auditor runs every 15 minutes · charts follow the time range</p>
-        <TimeRangePicker />
-      </header>
-
-      <Verdict readings={readings} />
-
-      <section>
-        <h2>What a degraded answer looks like</h2>
-        <p className="note">Example data: the bot’s own code run on dataset questions, once with healthy settings and once with the “latency optimisation” settings.</p>
-        <div className="examples">
-          {EXAMPLES.map(e => (
-            <article key={e.q} className="example">
-              <h3>“{e.q}”</h3>
-              <div className="answer good"><span className="tag">Healthy bot</span><p>{e.good}</p></div>
-              <div className="answer bad"><span className="tag">Degraded bot</span><p>{e.bad}</p></div>
-              <p className="why">{e.why}</p>
-            </article>
-          ))}
-        </div>
-        <p className="lede">Both answers come back in about the same time with HTTP 200. CPU, errors and latency stay green,
-          so an auditor has to read the answers: it asks the live bot fixed questions with known-good sources, scores every answer,
-          and publishes the scores as ordinary metrics.</p>
-      </section>
-
-      <section>
-        <h2>The scores, by what they protect</h2>
-        <div className="table" role="table" aria-label="Evaluation scores">
-          <div className="row head" role="row"><span>Score</span><span>The question it answers</span><span>Latest run</span></div>
-          {families.map(f => (
-            <div key={f} role="rowgroup">
-              <div className="family">{f}</div>
-              {readings.filter(r => r.metric.family === f).map(r => <Row key={r.metric.binding} r={r} />)}
-            </div>
-          ))}
-        </div>
-        <p className="note">
-          “Usual” is the best value any run reached in the last 24 hours. Terms: <Term term="Population Stability Index: how large a shift in the score distribution is. Above 0.25 is a major shift.">PSI</Term> measures how big a change is;
-          the <Term term="Kolmogorov–Smirnov test: whether a shift is statistically real or just noise (p below 0.05).">KS test</Term> says whether it is real.
-          In this POC the judge is a deterministic mock, so absolute scores are illustrative. The shifts are what matter.
-        </p>
-      </section>
-
-      <section>
-        <h2>What it looks like over time</h2>
-        <p className="note">Each dot is one auditor run. A deploy that changes the bot’s behaviour shows up as a step, even when latency and error rate do not move. Scales run from 0 to 1.</p>
-        <div className="charts">
-          <GrafanaPanel binding="faithfulnessTs" pluginId="timeseries" title="Faithfulness (higher is better)" height={230}
-            fieldConfig={{ defaults: { min: 0, max: 1, custom: LINE }, overrides: [] }} />
-          <GrafanaPanel binding="hallucinationTs" pluginId="timeseries" title="Hallucination rate (alert above 0.40)" height={230}
-            fieldConfig={{ defaults: { min: 0, max: 1, custom: { ...LINE, thresholdsStyle: { mode: 'line' } },
-              thresholds: { mode: 'absolute' as never, steps: [{ color: 'green', value: null as unknown as number }, { color: 'red', value: 0.4 }] } }, overrides: [] }} />
-          <GrafanaPanel binding="qualityTs" pluginId="timeseries" title="Quality (higher is better)" height={230}
-            fieldConfig={{ defaults: { min: 0, max: 1, custom: LINE }, overrides: [] }} />
-          <GrafanaPanel binding="outcomesTs" pluginId="timeseries" title="Answers by outcome (per 5 min)" height={230}
-            options={{ legend: { displayMode: 'list', placement: 'bottom' } }}
-            fieldConfig={{ defaults: { custom: { stacking: { mode: 'normal' }, fillOpacity: 30 } }, overrides: [] }} />
-        </div>
-        <p className="note"><strong>grounded</strong> = answered from the source · <strong>ungrounded</strong> = made up · <strong>handoff</strong> = passed to a human</p>
-      </section>
-
-      <section>
-        <h2>What changed in the bot</h2>
-        <p>Three settings live in Git and Argo CD rolls them out. A “latency optimisation” changes all three:</p>
-        <div className="table narrow" role="table" aria-label="Bot settings">
-          <div className="row head" role="row"><span>Setting</span><span>Healthy</span><span>“Optimised”</span></div>
-          <div className="row" role="row"><span><code>BOT_TOP_K</code> chunks retrieved</span><span>5</span><span>1</span></div>
-          <div className="row" role="row"><span><code>BOT_CONTEXT_CHARS</code> context trimmed to</span><span>no trim</span><span>70 characters</span></div>
-          <div className="row" role="row"><span><code>BOT_PROMPT_VERSION</code></span><span>v1</span><span>v2</span></div>
-        </div>
-        <BotConfig />
-      </section>
-
-      <section>
-        <h2>The story in five steps</h2>
-        <ol className="story">
-          <li>A commit trims retrieval to make the bot faster.</li>
-          <li>Argo CD deploys it. Latency improves and every classic health check stays green.</li>
-          <li>Faithfulness falls, hallucination rises and an invented phone number appears as a PII leak.</li>
-          <li>The auditor’s next run flags drift and the alerts fire.</li>
-          <li><code>git revert</code>, Argo CD redeploys, the scores recover and the alerts resolve.</li>
-        </ol>
-        <p className="note">Answer quality is a service level. Measure it from outside, continuously, and keep the whole setup as code.</p>
-      </section>
-    </main>
+    <div className="examples">
+      {EXAMPLES.map(e => (
+        <article key={e.q} className="example">
+          <h3>“{e.q}”</h3>
+          <div className="answer good"><span className="tag">Healthy bot</span><p>{e.good}</p></div>
+          <div className="answer bad"><span className="tag">Degraded bot</span><p>{e.bad}</p></div>
+          <p className="why">{e.why}</p>
+        </article>
+      ))}
+    </div>
   );
 }
 
+/* Slide 3 visual: the recorded incident (times UTC, 9 Dec). */
+const TIMELINE = [
+  { at: '14:10', kind: 'info', title: 'A “latency optimisation” is committed', body: 'top_k 5 → 1, context trimmed to 70 characters, prompt v1 → v2.' },
+  { at: '≈14:13', kind: 'info', title: 'Argo CD rolls it out', body: 'Pods healthy, deploy annotation on the dashboards, latency drops by more than half.' },
+  { at: '≈14:14', kind: 'bad', title: 'The next audit scores the bot', body: 'Hallucination 0.42, PII leak 1, faithfulness 0.58, drift flagged.' },
+  { at: '14:22', kind: 'alert', title: 'Alerts fire', body: 'Hallucination, drift and PII rules go to Alerting. Nothing else on the platform had moved.' },
+] as const;
+
+function Timeline() {
+  return (
+    <ol className="timeline">
+      {TIMELINE.map(t => (
+        <li key={t.at} className={t.kind}>
+          <span className="at">{t.at}</span>
+          <div><strong>{t.title}</strong><p>{t.body}</p></div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* Slide 4 visual. */
+const LAYERS = [
+  { name: 'Kubernetes Monitoring', tag: 'Saw nothing wrong', cls: 'blind', body: 'Pods Running, zero restarts, nodes healthy.' },
+  { name: 'Application Observability', tag: 'Saw nothing wrong', cls: 'blind', body: 'Steady rate, no errors, p95 latency better than before.' },
+  { name: 'Alerting on answer quality', tag: 'Caught it', cls: 'found', body: 'Faithfulness, hallucination, PII and drift are ordinary metrics, so ordinary alert rules fired.' },
+  { name: 'Traces and deploy history', tag: 'Explained why', cls: 'why', body: 'The trace shows one retrieved chunk instead of five. The Argo CD annotation pins it to a commit.' },
+] as const;
+
+function Layers() {
+  return (
+    <div className="layers">
+      {LAYERS.map(l => (
+        <article key={l.name} className={`layer ${l.cls}`}>
+          <span className="layer-tag">{l.tag}</span>
+          <h3>{l.name}</h3>
+          <p>{l.body}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+/* Slide 5 visual: live proof. */
 const LINE = { drawStyle: 'line', lineInterpolation: 'stepAfter', showPoints: 'always', pointSize: 7, lineWidth: 2, spanNulls: true };
 
-function BotConfig() {
-  const result = useQuery('botConfig');
-  const rows: { prompt: string; topK: string; n: number }[] = [];
-  for (const frame of result.frames) {
-    const get = (name: string) => frame.fields.find(f => f.name === name)?.values as ArrayLike<unknown> | undefined;
-    const prompt = get('prompt_version'), topK = get('top_k'), val = get('Value');
-    if (!prompt || !topK || !val) continue;
-    for (let i = 0; i < val.length; i++) rows.push({ prompt: String(prompt[i]), topK: String(topK[i]), n: Number(val[i]) });
-  }
-  rows.sort((a, b) => b.n - a.n);
-  const now = rows.find(r => r.n > 0);
-  let text = 'Loading…';
-  if (result.state === 'error') text = 'Query failed';
-  else if (result.state !== 'loading') text = now ? `prompt ${now.prompt}, top_k ${now.topK}` : 'No answers served in the last 15 min';
-  const degraded = now && (now.prompt !== 'v1' || now.topK !== '5');
+function Proof() {
   return (
-    <p className="config" data-page-sources='["botConfig"]'>
-      Running now: <strong>{text}</strong>
-      {now && <span className={`badge ${degraded ? 'bad' : 'ok'}`}>{degraded ? 'Differs from healthy' : 'Matches healthy'}</span>}
-    </p>
+    <div className="proof">
+      <div className="proof-bar"><span className="muted">Each dot is one auditor run</span><TimeRangePicker /></div>
+      <div className="charts">
+        <GrafanaPanel binding="faithfulnessTs" pluginId="timeseries" title="Faithfulness (higher is better)" height={340}
+          fieldConfig={{ defaults: { min: 0, max: 1, custom: LINE }, overrides: [] }} />
+        <GrafanaPanel binding="hallucinationTs" pluginId="timeseries" title="Hallucination rate (alert above 0.40)" height={340}
+          fieldConfig={{ defaults: { min: 0, max: 1, custom: { ...LINE, thresholdsStyle: { mode: 'line' } },
+            thresholds: { mode: 'absolute' as never, steps: [{ color: 'green', value: null as unknown as number }, { color: 'red', value: 0.4 }] } }, overrides: [] }} />
+        <GrafanaPanel binding="outcomesTs" pluginId="timeseries" title="Answers by outcome (per 5 min)" height={340}
+          options={{ legend: { displayMode: 'list', placement: 'bottom' } }}
+          fieldConfig={{ defaults: { custom: { stacking: { mode: 'normal' }, fillOpacity: 30 } }, overrides: [] }} />
+      </div>
+    </div>
+  );
+}
+
+/* Slide 6 visual: the seven scores, one line each. */
+function Scoreboard({ readings }: { readings: Reading[] }) {
+  return (
+    <div className="board">
+      {readings.map(r => {
+        const m = r.metric;
+        const sources = JSON.stringify([m.binding, ...(m.best ? [m.best] : [])]);
+        return (
+          <div key={m.binding} className="score" data-page-sources={sources}>
+            <div><strong>{m.name}</strong><p>{m.asks}</p></div>
+            <div className="score-now">
+              {r.state === 'loading' ? <span className="muted">…</span>
+                : r.value === undefined ? <span className="muted">no run</span>
+                : <><strong className="value">{m.format(r.value)}</strong><span className={`badge ${r.level}`}>{LABEL[r.level!]}</span></>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* Slide 7 visual. */
+function AsCode() {
+  return (
+    <>
+      <div className="flow" aria-label="Delivery flow">
+        <div className="box"><strong>Git</strong><span>one commit changes the bot, alerts or dashboards</span></div>
+        <span className="arrow" aria-hidden="true">→</span>
+        <div className="box"><strong>Argo CD</strong><span>deploys the bot and, via the Grafana Operator, the Grafana content</span></div>
+        <span className="arrow" aria-hidden="true">→</span>
+        <div className="box"><strong>Alloy + Fleet Management</strong><span>collects metrics, logs and traces</span></div>
+        <span className="arrow" aria-hidden="true">→</span>
+        <div className="box"><strong>Grafana Cloud</strong><span>Kubernetes Monitoring, Application Observability, alerting</span></div>
+      </div>
+      <ul className="bullets">
+        <li><strong>Terraform</strong> builds the add-ons, the collectors and every credential: a fresh environment is one apply away.</li>
+        <li><strong>Alerts and dashboards are manifests.</strong> Change a threshold in Git and it changes in Grafana Cloud within a minute.</li>
+        <li><strong><code>git revert</code> is the rollback</strong>, and the recovery shows in the same scores.</li>
+      </ul>
+    </>
+  );
+}
+
+function Closing() {
+  return (
+    <div className="closing">
+      <button className="btn" onClick={() => grafana.navigate({ kind: 'dashboard', uid: 'llm-eval-poc' })}>Open the evaluation dashboard</button>
+      <ul className="bullets">
+        <li><strong>Observability → Application → support-bot</strong>: service map, RED metrics and traces.</li>
+        <li><strong>Observability → Kubernetes</strong>: the cluster the bot runs on.</li>
+        <li><strong>Alerting</strong>: the rules that fired, defined as code.</li>
+      </ul>
+      <p className="note">Examples come from the bot’s own code, the timeline is a recorded run, and the judge is a deterministic mock, so absolute scores are illustrative. The shifts, the alerts and the pipeline are real.</p>
+    </div>
+  );
+}
+
+export function App() {
+  const { setRange } = useTimeRange();
+  useEffect(() => { setRange({ from: 'now-6h', to: 'now' }); }, []);
+  const readings = METRICS.map(useReading);
+  const bad = readings.filter(r => r.level === 'bad').length;
+
+  const slides: DemoSlide[] = [
+    { id: 'green-but-wrong', title: 'The problem', layout: 'evidence', eyebrow: 'The bot that invented a refund policy',
+      headline: bad ? <>Every dashboard was green. The bot was <em>inventing answers.</em></> : <>The bot is healthy. Here is how we would know if it <em>were not.</em></>,
+      body: 'A support bot was “optimised” for latency. It got faster, nothing crashed, and customers started getting policies that do not exist.',
+      media: <div className="fill"><Comparison readings={readings} /></div> },
+    { id: 'what-it-said', title: 'What it said', layout: 'evidence', eyebrow: 'Same question, two settings',
+      headline: <>A faster bot, and <em>a worse answer.</em></>,
+      body: 'Real outputs of the bot’s code, healthy settings against the “latency optimisation”.',
+      media: <div className="fill"><Examples /></div> },
+    { id: 'timeline', title: 'How it played out', layout: 'evidence', eyebrow: 'Recorded run, 9 Dec (UTC)',
+      headline: <>About <em>12 minutes</em> from deploy to alert.</>,
+      body: 'Bounded by the 15-minute audit cadence. No customer had to report it.',
+      media: <div className="fill"><Timeline /></div> },
+    { id: 'layers', title: 'Which layer saw it', layout: 'evidence', eyebrow: 'One platform, every layer',
+      headline: <>Only one layer could <em>see</em> this.</>,
+      body: 'All of it runs in Grafana Cloud, fed by the same Alloy collectors that Fleet Management manages.',
+      media: <div className="fill"><Layers /></div> },
+    { id: 'proof', title: 'Live proof', layout: 'evidence', eyebrow: 'Live from Grafana Cloud',
+      headline: <>A deploy shows up as <em>a step</em>, not a spike.</>,
+      body: 'Latency and error rate did not move. The quality scores did.',
+      media: <div className="fill"><Proof /></div> },
+    { id: 'scores', title: 'What we score', layout: 'evidence', eyebrow: 'Seven scores, one auditor',
+      headline: <>Quality, safety and fairness become <em>ordinary metrics.</em></>,
+      body: 'The auditor asks the live bot fixed questions every 15 minutes and scores each answer against its source.',
+      media: <div className="fill"><Scoreboard readings={readings} /></div> },
+    { id: 'as-code', title: 'Everything is code', layout: 'evidence', eyebrow: 'Repeatable on demand',
+      headline: <>From commit to alert, <em>all as code.</em></>,
+      media: <div className="fill"><AsCode /></div> },
+    { id: 'next', title: 'See it live', layout: 'evidence', eyebrow: 'Next',
+      headline: <>Open it and <em>look for yourself.</em></>,
+      media: <div className="fill"><Closing /></div> },
+  ];
+
+  return (
+    <>
+      <style>{CSS}</style>
+      <DemoDeck title="The bot that invented a refund policy" slides={slides} />
+    </>
   );
 }
 
 const CSS = `
-.page{max-width:1100px;margin:0 auto;padding:calc(var(--grafana-page-spacing,8px)*3);color:var(--grafana-page-text);font-family:var(--grafana-page-font-family);line-height:1.5}
-h1{font-size:1.9rem;margin:0 0 .25rem}
-h2{font-size:1.25rem;margin:2.2rem 0 .5rem}
-h3{font-size:1rem;margin:0 0 .6rem}
-header{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:flex-end;justify-content:space-between}
-header h1{flex:1 1 100%}
-.scope{margin:0;color:var(--grafana-page-text-secondary);flex:1 1 60%}
-.lede{max-width:75ch;margin-top:1rem}
 .muted,.note{color:var(--grafana-page-text-secondary)}
-.note{font-size:.9rem;margin:.25rem 0 .75rem}
-.small{font-size:.85rem}
-.term{text-decoration:underline dotted;cursor:help}
-.verdict{margin:1.25rem 0 0;padding:1rem 1.25rem;border:1px solid var(--grafana-page-border);border-left-width:6px;border-radius:var(--grafana-page-radius,4px);background:var(--grafana-page-surface)}
-.verdict h2{margin:0 0 .35rem;font-size:1.4rem}
-.verdict p{margin:.25rem 0;max-width:80ch}
-.verdict .alerting{font-weight:600}
-.verdict.bad{border-left-color:var(--grafana-page-error)}.verdict.warn{border-left-color:var(--grafana-page-warning)}.verdict.ok{border-left-color:var(--grafana-page-success)}
-.examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:1rem}
+.note{font-size:.85rem;margin:.75rem 0 0}
+h3{font-size:1rem;margin:0 0 .5rem}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:1rem;width:100%}
+.side{border:1px solid var(--grafana-page-border);border-radius:var(--grafana-page-radius,4px);padding:1rem;background:var(--grafana-page-surface)}
+.side.alert{border-color:var(--grafana-page-error);box-shadow:0 0 0 1px var(--grafana-page-error) inset}
+.side h3{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 .75rem}
+.ok-pill,.bad-pill{font-size:.75rem;font-weight:700;padding:.1rem .55rem;border-radius:999px;border:1px solid currentColor}
+.ok-pill{color:var(--grafana-page-success)}.bad-pill{color:var(--grafana-page-error)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem}
+.stat{display:flex;flex-direction:column;gap:.1rem;min-width:0}
+.stat-label{font-size:.78rem;color:var(--grafana-page-text-secondary)}
+.stat-value{font-size:2.2rem;line-height:1.1}
+.stat.ok .stat-value{color:var(--grafana-page-success)}.stat.bad .stat-value{color:var(--grafana-page-error)}
+.stat-note{font-size:.78rem;color:var(--grafana-page-text-secondary)}
+.examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem;width:100%}
 .example{border:1px solid var(--grafana-page-border);border-radius:var(--grafana-page-radius,4px);padding:1rem;background:var(--grafana-page-surface)}
-.answer{padding:.5rem .75rem;margin:.4rem 0;border-left:4px solid}
-.answer p{margin:.15rem 0 0}
+.answer{padding:.4rem .75rem;margin:.4rem 0;border-left:4px solid}
+.answer p{margin:.1rem 0 0}
 .answer.good{border-color:var(--grafana-page-success)}.answer.bad{border-color:var(--grafana-page-error)}
-.tag{font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--grafana-page-text-secondary)}
-.why{font-size:.9rem;margin:.5rem 0 0;color:var(--grafana-page-text-secondary)}
-.table{border:1px solid var(--grafana-page-border);border-radius:var(--grafana-page-radius,4px);overflow:hidden}
-.row{display:grid;grid-template-columns:1.1fr 3.4fr 1.5fr;gap:1rem;padding:.75rem 1rem;border-top:1px solid var(--grafana-page-border);align-items:start}
-.narrow .row{grid-template-columns:2fr 1fr 1fr}
-.row.head{border-top:0;background:var(--grafana-page-surface-secondary);font-weight:600;font-size:.85rem}
-.family{padding:.4rem 1rem;background:var(--grafana-page-surface-secondary);border-top:1px solid var(--grafana-page-border);font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--grafana-page-text-secondary)}
-.name{font-weight:600}
-details summary{cursor:pointer;color:var(--grafana-page-link);font-size:.88rem;margin-top:.2rem}
-details p{margin:.3rem 0;font-size:.9rem}
-.value{font-size:1.4rem;margin-right:.5rem}
-.badge{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.78rem;font-weight:600;border:1px solid currentColor;margin-left:.4rem}
+.tag{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--grafana-page-text-secondary)}
+.why{font-size:.9rem;margin:.4rem 0 0;color:var(--grafana-page-text-secondary)}
+.timeline{list-style:none;padding:0;margin:0;border-left:2px solid var(--grafana-page-border-strong)}
+.timeline li{display:grid;grid-template-columns:4.5rem 1fr;gap:.75rem;padding:.5rem 0 .5rem 1rem;position:relative}
+.timeline li::before{content:"";position:absolute;left:-7px;top:.95rem;width:12px;height:12px;border-radius:50%;background:var(--grafana-page-border-strong)}
+.timeline li.bad::before{background:var(--grafana-page-warning)}.timeline li.alert::before{background:var(--grafana-page-error)}
+.timeline .at{font-family:var(--grafana-page-font-monospace);color:var(--grafana-page-text-secondary)}
+.timeline p{margin:.1rem 0 0;color:var(--grafana-page-text-secondary)}
+.layers{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;width:100%}
+.layer{border:1px solid var(--grafana-page-border);border-top-width:4px;border-radius:var(--grafana-page-radius,4px);padding:1rem;background:var(--grafana-page-surface);display:flex;flex-direction:column;gap:.3rem}
+.layer.blind{border-top-color:var(--grafana-page-border-strong)}.layer.found{border-top-color:var(--grafana-page-error)}.layer.why{border-top-color:var(--grafana-page-primary)}
+.layer h3{margin:0}.layer p{margin:0}
+.layer-tag{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--grafana-page-text-secondary)}
+.layer.found .layer-tag{color:var(--grafana-page-error)}
+.proof{width:100%}.proof-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.75rem}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.6rem;width:100%}
+.score{display:flex;justify-content:space-between;gap:1rem;align-items:center;border:1px solid var(--grafana-page-border);border-radius:var(--grafana-page-radius,4px);padding:.6rem .9rem;background:var(--grafana-page-surface)}
+.score p{margin:0;font-size:.85rem;color:var(--grafana-page-text-secondary)}
+.score-now{display:flex;align-items:center;gap:.4rem;white-space:nowrap}
+.value{font-size:1.5rem}
+.badge{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.75rem;font-weight:600;border:1px solid currentColor}
 .badge.ok{color:var(--grafana-page-success)}.badge.warn{color:var(--grafana-page-warning)}.badge.bad{color:var(--grafana-page-error)}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:1rem}
-.config{margin-top:.75rem}
-.story{padding-left:1.25rem;max-width:75ch}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:.5rem;width:100%}
+.flow .box{flex:1 1 170px;border:1px solid var(--grafana-page-border);border-radius:var(--grafana-page-radius,4px);padding:.75rem;background:var(--grafana-page-surface);display:flex;flex-direction:column;gap:.2rem}
+.flow .box span{font-size:.85rem;color:var(--grafana-page-text-secondary)}
+.flow .arrow{align-self:center;font-size:1.3rem;color:var(--grafana-page-text-secondary)}
+.bullets{max-width:80ch;padding-left:1.25rem}.bullets li{margin:.4rem 0}
+.closing{width:100%}
+.btn{background:var(--grafana-page-primary);color:var(--grafana-page-primary-text,#fff);border:0;border-radius:var(--grafana-page-radius,4px);padding:.65rem 1.1rem;cursor:pointer;font:inherit;font-weight:600;margin-bottom:.75rem}
 code{font-family:var(--grafana-page-font-monospace);font-size:.9em}
-@media(max-width:760px){.row,.narrow .row{grid-template-columns:1fr}.row.head{display:none}.charts,.examples{grid-template-columns:1fr}}
+
+.fill{min-height:58vh;display:flex;align-items:center;width:100%}
+.fill>*{width:100%}
+.stat-value{font-size:3.2rem!important}
+.stat-label{font-size:.95rem!important}.stat-note{font-size:.9rem!important}
+.side{padding:1.5rem!important}.side h3{font-size:1.15rem!important}
+.stats{gap:1.25rem!important}
+.example{padding:1.5rem!important}.example h3{font-size:1.2rem!important}
+.answer p{font-size:1.2rem}.why{font-size:1rem!important}
+.timeline li{grid-template-columns:6rem 1fr!important;padding:.9rem 0 .9rem 1.25rem!important}
+.timeline strong{font-size:1.25rem}.timeline p{font-size:1.05rem}.timeline .at{font-size:1.1rem}
+.timeline li::before{top:1.3rem!important}
+.layer{padding:1.5rem!important}.layer h3{font-size:1.2rem!important}.layer p{font-size:1.05rem}
+.score{padding:1rem 1.25rem!important}.score strong:first-child{font-size:1.1rem}.score p{font-size:.95rem!important}
+.value{font-size:2rem!important}
+.flow .box{padding:1.1rem!important}.flow .box strong{font-size:1.1rem}.flow .box span{font-size:.95rem!important}
+.bullets{font-size:1.1rem}
+@media(max-width:900px){.split{grid-template-columns:1fr}.flow .arrow{display:none}}
+@media(max-width:560px){.stats{grid-template-columns:1fr}}
 `;
