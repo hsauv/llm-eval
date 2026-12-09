@@ -106,5 +106,32 @@
       "range": true,
       "legendFormat": "{{outcome}}"
     }
+  },
+  "faithfulnessBest": {
+    "title": "Best faithfulness score from any auditor run in the last 24 h (the usual healthy level)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max_over_time(max(llm_eval_faithfulness)[24h:1m])",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "hallucinationBest": {
+    "title": "Lowest hallucination rate from any auditor run in the last 24 h (the usual healthy level)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "min_over_time(max(llm_eval_hallucination_rate)[24h:1m])",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "qualityBest": {
+    "title": "Best answer quality score from any auditor run in the last 24 h (the usual healthy level)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max_over_time(max(llm_eval_quality)[24h:1m])",
+      "instant": true,
+      "format": "table"
+    }
   }
 }
