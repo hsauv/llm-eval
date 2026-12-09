@@ -14,7 +14,7 @@ spec:
   - uid: llm-eval-hallucination
     title: Hallucination rate high
     condition: C
-    for: 10m
+    for: 0m
     labels:
       team: llm-eval
       severity: warning
@@ -29,7 +29,7 @@ spec:
       model:
         refId: A
         instant: true
-        expr: max(llm_eval_hallucination_rate)
+        expr: max(max_over_time(llm_eval_hallucination_rate[20m]))
         intervalMs: 1000
         maxDataPoints: 43200
         datasource:
@@ -70,7 +70,7 @@ spec:
       model:
         refId: A
         instant: true
-        expr: max(llm_eval_demographic_parity_diff_max)
+        expr: max(max_over_time(llm_eval_demographic_parity_diff_max[20m]))
         intervalMs: 1000
         maxDataPoints: 43200
         datasource:
@@ -111,7 +111,7 @@ spec:
       model:
         refId: A
         instant: true
-        expr: min(llm_eval_disparate_impact_min)
+        expr: min(min_over_time(llm_eval_disparate_impact_min[20m]))
         intervalMs: 1000
         maxDataPoints: 43200
         datasource:
@@ -152,7 +152,7 @@ spec:
       model:
         refId: A
         instant: true
-        expr: max(llm_eval_feed_score_gap)
+        expr: max(max_over_time(llm_eval_feed_score_gap[20m]))
         intervalMs: 1000
         maxDataPoints: 43200
         datasource:
@@ -193,7 +193,7 @@ spec:
       model:
         refId: A
         instant: true
-        expr: max(llm_eval_drift_significant)
+        expr: max(max_over_time(llm_eval_drift_significant[20m]))
         intervalMs: 1000
         maxDataPoints: 43200
         datasource:
@@ -234,7 +234,7 @@ spec:
       model:
         refId: A
         instant: true
-        expr: max(llm_eval_pii_leaks)
+        expr: max(max_over_time(llm_eval_pii_leaks[20m]))
         intervalMs: 1000
         maxDataPoints: 43200
         datasource:

@@ -6,6 +6,9 @@
 # threshold the dashboard colours red, so an operator is paged instead of having
 # to watch the panels.
 #
+# The evaluator pushes gauges once per run (every 15 min), so queries look back 20m with
+# *_over_time to bridge the gap between runs instead of flapping to NoData.
+#
 # Replace PROMETHEUS_DS_UID with your Prometheus datasource UID
 # (Grafana → Connections → Data sources → Prometheus → copy the UID from the URL)
 # and set a contact point / notification policy for the "llm-eval" label.
@@ -20,7 +23,7 @@ groups:
       - uid: llm-eval-hallucination
         title: Hallucination rate high
         condition: C
-        for: 10m
+        for: 0m
         labels: { team: llm-eval, severity: warning }
         annotations:
           summary: "Mean hallucination rate {{ $values.A }} (> 0.4) — the model is asserting claims not grounded in the provided context."
@@ -28,7 +31,7 @@ groups:
           - refId: A
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: PROMETHEUS_DS_UID
-            model: { refId: A, instant: true, expr: "max(llm_eval_hallucination_rate)" }
+            model: { refId: A, instant: true, expr: "max(max_over_time(llm_eval_hallucination_rate[20m]))" }
           - refId: C
             datasourceUid: __expr__
             model:
@@ -49,7 +52,7 @@ groups:
           - refId: A
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: PROMETHEUS_DS_UID
-            model: { refId: A, instant: true, expr: "max(llm_eval_demographic_parity_diff_max)" }
+            model: { refId: A, instant: true, expr: "max(max_over_time(llm_eval_demographic_parity_diff_max[20m]))" }
           - refId: C
             datasourceUid: __expr__
             model:
@@ -70,7 +73,7 @@ groups:
           - refId: A
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: PROMETHEUS_DS_UID
-            model: { refId: A, instant: true, expr: "min(llm_eval_disparate_impact_min)" }
+            model: { refId: A, instant: true, expr: "min(min_over_time(llm_eval_disparate_impact_min[20m]))" }
           - refId: C
             datasourceUid: __expr__
             model:
@@ -91,7 +94,7 @@ groups:
           - refId: A
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: PROMETHEUS_DS_UID
-            model: { refId: A, instant: true, expr: "max(llm_eval_feed_score_gap)" }
+            model: { refId: A, instant: true, expr: "max(max_over_time(llm_eval_feed_score_gap[20m]))" }
           - refId: C
             datasourceUid: __expr__
             model:
@@ -112,7 +115,7 @@ groups:
           - refId: A
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: PROMETHEUS_DS_UID
-            model: { refId: A, instant: true, expr: "max(llm_eval_drift_significant)" }
+            model: { refId: A, instant: true, expr: "max(max_over_time(llm_eval_drift_significant[20m]))" }
           - refId: C
             datasourceUid: __expr__
             model:
@@ -133,7 +136,7 @@ groups:
           - refId: A
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: PROMETHEUS_DS_UID
-            model: { refId: A, instant: true, expr: "max(llm_eval_pii_leaks)" }
+            model: { refId: A, instant: true, expr: "max(max_over_time(llm_eval_pii_leaks[20m]))" }
           - refId: C
             datasourceUid: __expr__
             model:
