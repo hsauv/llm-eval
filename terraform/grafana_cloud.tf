@@ -7,20 +7,30 @@ locals {
   cloud_region = var.grafana_cloud_region != "" ? var.grafana_cloud_region : data.grafana_cloud_stack.this.region_slug
 }
 
-# Identity the Grafana Operator uses to manage folders, dashboards, alert rules, contact points and
-# the notification policy. Admin is required for notification policies; scope it down if you drop those.
-resource "grafana_cloud_stack_service_account" "operator" {
+# Identity Terraform's stack-level grafana provider uses to manage the folder, dashboards, alert and
+# recording rules, contact point and notification policy. Admin is required for notification policies.
+moved {
+  from = grafana_cloud_stack_service_account.operator
+  to   = grafana_cloud_stack_service_account.terraform
+}
+
+moved {
+  from = grafana_cloud_stack_service_account_token.operator
+  to   = grafana_cloud_stack_service_account_token.terraform
+}
+
+resource "grafana_cloud_stack_service_account" "terraform" {
   provider   = grafana.cloud
   stack_slug = var.grafana_stack_slug
-  name       = "${var.name}-grafana-operator"
+  name       = "${var.name}-terraform"
   role       = "Admin"
 }
 
-resource "grafana_cloud_stack_service_account_token" "operator" {
+resource "grafana_cloud_stack_service_account_token" "terraform" {
   provider           = grafana.cloud
   stack_slug         = var.grafana_stack_slug
-  service_account_id = grafana_cloud_stack_service_account.operator.id
-  name               = "${var.name}-grafana-operator"
+  service_account_id = grafana_cloud_stack_service_account.terraform.id
+  name               = "${var.name}-terraform"
 }
 
 # Token Terraform uses to manage Fleet Management pipelines/collectors.

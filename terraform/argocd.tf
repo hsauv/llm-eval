@@ -16,17 +16,6 @@ locals {
       source      = { repoURL = var.gitops_repo_url, targetRevision = var.gitops_repo_revision, path = "gitops/support-bot" }
       syncPolicy  = { automated = { prune = true, selfHeal = true }, syncOptions = ["CreateNamespace=true"] }
     }
-    "grafana-cloud" = {
-      namespace   = "argocd"
-      project     = "default"
-      destination = { server = "https://kubernetes.default.svc", namespace = "grafana-operator" }
-      source      = { repoURL = var.gitops_repo_url, targetRevision = var.gitops_repo_revision, path = "gitops/grafana" }
-      syncPolicy = {
-        automated   = { prune = true, selfHeal = true }
-        syncOptions = ["CreateNamespace=true"]
-        retry       = { limit = 5, backoff = { duration = "20s", factor = 2, maxDuration = "3m" } }
-      }
-    }
   }
 }
 

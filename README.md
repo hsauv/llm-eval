@@ -123,12 +123,11 @@ python -m llm_eval.loop                 # default every 300s; LLM_EVAL_INTERVAL=
 
 ### Alerting
 
-So an operator is paged instead of watching panels, `grafana/alerts.yaml` ships
+So an operator is paged instead of watching panels, the Terraform alerting module (`terraform/grafana_content.tf`) builds
 Grafana unified-alerting rules on the same thresholds the dashboard colours red:
 hallucination rate, demographic parity, disparate impact (4/5ths), feed
-amplification, behavioural drift, and PII leaks. Provision it into Grafana
-(`/etc/grafana/provisioning/alerting/`), replace `PROMETHEUS_DS_UID` with your
-Prometheus datasource UID, and point the `llm-eval` label at a contact point.
+amplification, behavioural drift, and PII leaks. Rules, contact point and
+notification policy are applied with `terraform apply` (see `terraform/README.md`).
 
 ### Go live
 
@@ -175,7 +174,8 @@ llm_eval/
 datasets/eval_set.jsonl     grounded-QA + fairness incl. intersectional (PHI-free, planted failures)
 datasets/feed_bias.jsonl    feed use case: reranker score gap + agentic/communal gap
 grafana/llm-eval-dashboard.json
-grafana/alerts.yaml         unified-alerting rules (quality, fairness, drift, PII)
+terraform/modules/         naming, grafana-dashboards, grafana-alerting (Grafana content as code)
+observability/            cardinality budgets (checked by scripts/cardinality_check.py)
 k8s/cronjob.yaml            continuous eval in-cluster
 scripts/port-forward.sh
 ```

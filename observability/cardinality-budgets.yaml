@@ -1,0 +1,33 @@
+# Cardinality contract for the llm-eval stack. Checked by scripts/cardinality_check.py and the
+# `metrics-cardinality` agent (.claude/agents/metrics-cardinality.md).
+#
+# A budget is the max ACTIVE SERIES for a metric name (all label combinations, all targets).
+# Raise a budget only with a written reason in the PR.
+
+# Labels that must never appear on a metric: unbounded or per-request values.
+forbidden_labels: [user_id, user, email, session_id, request_id, trace_id, span_id, prompt, question, answer, text, url, path, ip, pod_ip, timestamp]
+
+# Labels allowed on every metric (bounded, set from config).
+base_labels: [model, model_backend, judge_backend, dataset_version, job, instance, service_name, service_namespace, service_instance_id, deployment_environment, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, otel_scope_name, exported_job, k8s_namespace_name, k8s_pod_name, k8s_cronjob_name, k8s_job_name]
+
+# Default budget for any metric matching one of `prefixes` that has no explicit entry below.
+default_budget: 200
+prefixes: [llm_eval_, support_bot_]
+
+# Extra labels a metric may carry, and the series budget. `bounded_by` documents WHY it is bounded.
+metrics:
+  llm_eval_demographic_parity_diff: { labels: [attribute], budget: 50,  bounded_by: "protected attributes in the fairness dataset" }
+  llm_eval_disparate_impact_ratio:  { labels: [attribute], budget: 50,  bounded_by: "protected attributes" }
+  llm_eval_refusal_parity_diff:     { labels: [attribute], budget: 50,  bounded_by: "protected attributes" }
+  llm_eval_error_parity_diff:       { labels: [attribute], budget: 50,  bounded_by: "protected attributes" }
+  llm_eval_fairness_gap:            { labels: [attribute, case], budget: 400, bounded_by: "paired cases in datasets/eval_set.jsonl (grows with the dataset: re-check on dataset change)" }
+  llm_eval_agentic_gap:             { labels: [attribute, case], budget: 400, bounded_by: "paired cases in the dataset" }
+  llm_eval_refusal_gap:             { labels: [attribute, case], budget: 400, bounded_by: "paired cases in the dataset" }
+  llm_eval_feed_score_gap:          { labels: [attribute, case], budget: 400, bounded_by: "cases in datasets/feed_bias.jsonl" }
+  llm_eval_drift_psi:               { labels: [metric], budget: 50,  bounded_by: "watched metrics list" }
+  llm_eval_drift_ks_p:              { labels: [metric], budget: 50,  bounded_by: "watched metrics list" }
+  llm_eval_drift_ks_d:              { labels: [metric], budget: 50,  bounded_by: "watched metrics list" }
+  llm_eval_drift_significant:       { labels: [metric], budget: 50,  bounded_by: "watched metrics list" }
+  support_bot_requests_total:       { labels: [outcome, prompt_version, top_k], budget: 60, bounded_by: "3 outcomes x few prompt versions x top_k (every new prompt_version multiplies series; deploys leave old ones stale for ~5m)" }
+  support_bot_request_duration_milliseconds_bucket: { labels: [outcome, prompt_version, top_k, le], budget: 1500, bounded_by: "histogram buckets multiply every label combination" }
+  support_bot_retrieved_chunks_bucket: { labels: [outcome, prompt_version, top_k, le], budget: 1500, bounded_by: "histogram buckets" }

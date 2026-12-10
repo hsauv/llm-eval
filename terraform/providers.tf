@@ -11,9 +11,10 @@ provider "grafana" {
   cloud_access_policy_token = var.grafana_cloud_bootstrap_token
 }
 
-# Default provider: only Fleet Management is managed by Terraform. Dashboards, alerts, contact
-# points and the notification policy are owned by Argo CD + the Grafana Operator (gitops/grafana).
+# Default provider: stack-level content (folder, dashboards, alerting) and Fleet Management.
 provider "grafana" {
+  url                   = data.grafana_cloud_stack.this.url
+  auth                  = grafana_cloud_stack_service_account_token.terraform.key
   fleet_management_url  = data.grafana_cloud_stack.this.fleet_management_url
   fleet_management_auth = "${data.grafana_cloud_stack.this.fleet_management_user_id}:${grafana_cloud_access_policy_token.terraform_fleet.token}"
 }

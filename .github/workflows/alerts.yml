@@ -1,0 +1,25 @@
+name: alerts-as-code
+on:
+  pull_request:
+    paths: ["terraform/**", "grafana/**", "tests/alerts/**", "docs/RUNBOOKS.md", "observability/**", "scripts/*.py", "llm_eval/**", "support_bot/**"]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=terraform fmt -check -recursive
+      - run: terraform -chdir=terraform init -backend=false -input=false
+      - run: terraform -chdir=terraform validate
+      - name: alert-rule contract tests (mocked provider)
+        run: |
+          terraform -chdir=terraform/modules/grafana-alerting init -backend=false -input=false
+          terraform -chdir=terraform/modules/grafana-alerting test
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python scripts/check_alert_coverage.py
+      - run: python -m unittest tests.alerts.test_eval_alerts -v
+      - run: python scripts/cardinality_check.py

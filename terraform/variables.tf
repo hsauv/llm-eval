@@ -78,8 +78,27 @@ variable "grafana_otlp_endpoint" {
 }
 
 variable "alert_email" {
-  description = "Where llm-eval alerts are sent. Stored only in a cluster Secret, never in Git."
+  description = "Comma-separated addresses alerts are sent to. Set via TF_VAR/tfvars (gitignored); never committed."
   type        = string
+  sensitive   = true
+}
+
+variable "project" {
+  description = "Project slug used by the naming convention (modules/naming). Lowercase kebab-case."
+  type        = string
+  default     = "llm-eval"
+}
+
+variable "environment" {
+  description = "Environment slug used by the naming convention: poc, dev, prod."
+  type        = string
+  default     = "poc"
+}
+
+variable "prometheus_datasource_uid" {
+  description = "UID of the stack's managed Prometheus datasource."
+  type        = string
+  default     = "grafanacloud-prom"
 }
 
 # ─── llm-eval workload ───

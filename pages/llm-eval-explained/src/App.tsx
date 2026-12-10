@@ -203,7 +203,7 @@ function Rule() {
 function Pipeline() {
   const steps = [
     ['Git', 'One commit changes the bot, the alerts or the dashboards'],
-    ['Argo CD', 'Deploys the bot and, through the Grafana Operator, the Grafana content'],
+    ['Argo CD', 'Deploys the support bot (Terraform builds the Grafana content)'],
     ['Alloy + Fleet Management', 'Collects metrics, logs and traces'],
     ['Grafana Cloud', 'Kubernetes Monitoring, Application Observability, alerting'],
   ];
