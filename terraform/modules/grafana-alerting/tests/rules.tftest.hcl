@@ -23,6 +23,19 @@ run "valid_rule_plans" {
   command = plan
 }
 
+run "expr_rule_plans_without_metric" {
+  command = plan
+  variables {
+    alert_rules = {
+      ratio = {
+        title = "t", severity = "warning", comparator = "gt", threshold = 1, summary = "s"
+        expr  = "sum(a) / sum(b)"
+        test  = { scenario = "x", trigger = "k6" }, remediation = "page-only", runbook = "docs/RUNBOOKS.md#x"
+      }
+    }
+  }
+}
+
 run "rejects_unknown_trigger" {
   command = plan
   variables {

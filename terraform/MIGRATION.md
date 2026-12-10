@@ -38,12 +38,15 @@ gcx alert groups list        # the llm-eval / llm-eval-recording groups must be 
 ```bash
 cd terraform && terraform init
 terraform plan -out=tfplan -target=grafana_cloud_stack_service_account_token.terraform
-terraform apply tfplan                       # stage 1: the renamed (moved) service account token
+terraform apply tfplan                       # stage 1: the replaced service account + token the grafana provider authenticates with
 terraform plan -out=tfplan
 ```
-Expect: moved service account/token (in place), Operator helm release + namespace + secrets destroyed,
-Argo `grafana-cloud` app removed, new folder, 2 dashboards, 2 rule groups, contact point, notification
-policy created. Anything else (EKS, Alloy, Fleet) changing is a surprise: stop and ask.
+Expected (verified with a real plan against the current state: **9 to add, 1 to change, 6 to destroy**):
+- service account + token: **replaced** (the rename forces it; the old token only served the Operator), so
+  1 add + 1 destroy each
+- destroyed: Operator Helm release, `grafana-operator` namespace, its 2 secrets
+- changed in place: `helm_release.argocd_apps` (the `grafana-cloud` app is dropped)
+- created: folder, 2 dashboards, alert group, recording group, contact point, notification policy. Anything else (EKS, Alloy, Fleet) changing is a surprise: stop and ask.
 
 ## 4. Apply (**changes cloud resources**: confirm the plan first)
 ```bash

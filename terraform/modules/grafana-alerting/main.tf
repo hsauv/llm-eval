@@ -133,7 +133,7 @@ resource "grafana_rule_group" "alerts" {
         model = jsonencode({
           refId   = "A"
           instant = true
-          expr    = coalesce(rule.value.expr, "${rule.value.agg}(${rule.value.over_time}(${rule.value.metric}[${var.lookback}]))")
+          expr    = rule.value.expr != null ? rule.value.expr : "${rule.value.agg}(${rule.value.over_time}(${rule.value.metric}[${var.lookback}]))"
         })
       }
       data {
