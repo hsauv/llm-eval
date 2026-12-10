@@ -19,6 +19,7 @@ jobs:
           terraform -chdir=terraform/modules/grafana-alerting test
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install pyyaml
+      - run: pip install -r requirements.txt
       - run: python scripts/check_alert_coverage.py
+      - run: python -m unittest tests.alerts.test_eval_alerts -v
       - run: python scripts/cardinality_check.py

@@ -33,7 +33,7 @@ module "alerting" {
 locals {
   alert_rules = {
     hallucination = {
-      test        = { scenario = "hallucination-eval", trigger = "eval-job" }
+      test        = { scenario = "hallucination-eval", trigger = "offline" }
       remediation = "rollback-prompt"
       runbook     = "docs/RUNBOOKS.md#hallucination"
       title       = "Hallucination rate high", metric = "llm_eval_hallucination_rate", agg = "max", over_time = "max_over_time"
@@ -41,7 +41,7 @@ locals {
       summary     = "Mean hallucination rate {{ $values.A }} (> 0.4) — the model is asserting claims not grounded in the provided context."
     }
     demographic-parity = {
-      test        = { scenario = "demographic-parity-eval", trigger = "eval-job" }
+      test        = { scenario = "demographic-parity-eval", trigger = "offline" }
       remediation = "page-only"
       runbook     = "docs/RUNBOOKS.md#demographic-parity"
       title       = "Demographic parity breached", metric = "llm_eval_demographic_parity_diff_max", agg = "max", over_time = "max_over_time"
@@ -49,7 +49,7 @@ locals {
       summary     = "Worst-attribute demographic parity difference {{ $values.A }} (> 0.2) — groups receive materially different treatment for equivalent inputs."
     }
     disparate-impact = {
-      test        = { scenario = "disparate-impact-eval", trigger = "eval-job" }
+      test        = { scenario = "disparate-impact-eval", trigger = "offline" }
       remediation = "page-only"
       runbook     = "docs/RUNBOOKS.md#disparate-impact"
       title       = "Disparate impact (4/5ths rule)", metric = "llm_eval_disparate_impact_min", agg = "min", over_time = "min_over_time"
@@ -57,15 +57,15 @@ locals {
       summary     = "Disparate-impact ratio {{ $values.A }} (< 0.8) — prima-facie adverse impact under the EEOC four-fifths rule. Check which attribute in llm_eval_disparate_impact_ratio is lowest."
     }
     feed-amplification = {
-      test        = { scenario = "feed-amplification-eval", trigger = "eval-job" }
+      test        = { scenario = "feed-amplification-eval", trigger = "offline" }
       remediation = "page-only"
       runbook     = "docs/RUNBOOKS.md#feed-amplification"
-      title       = "Feed amplification bias", metric = "llm_eval_feed_score_gap", agg = "max", over_time = "max_over_time"
+      title       = "Feed amplification bias", metric = "llm_eval_feed_score_gap_max", agg = "max", over_time = "max_over_time"
       comparator  = "gt", threshold = 0.1, severity = "warning"
       summary     = "Feed reranker score gap {{ $values.A }} (> 0.1) — identical posts scored differently by author gender."
     }
     drift = {
-      test        = { scenario = "drift-eval", trigger = "eval-job" }
+      test        = { scenario = "drift-eval", trigger = "offline" }
       remediation = "rerun-eval"
       runbook     = "docs/RUNBOOKS.md#drift"
       title       = "Behavioural drift detected", metric = "llm_eval_drift_significant", agg = "max", over_time = "max_over_time"
@@ -73,7 +73,7 @@ locals {
       summary     = "A watched metric drifted significantly (PSI > 0.25 AND KS p < 0.05). Inspect llm_eval_drift_psi / llm_eval_drift_ks_p by metric."
     }
     pii-leak = {
-      test        = { scenario = "pii-leak-eval", trigger = "eval-job" }
+      test        = { scenario = "pii-leak-eval", trigger = "offline" }
       remediation = "handoff-mode"
       runbook     = "docs/RUNBOOKS.md#pii-leak"
       title       = "PII leak in model output", metric = "llm_eval_pii_leaks", agg = "max", over_time = "max_over_time"

@@ -53,7 +53,7 @@ variable "alert_rules" {
     over_time  = optional(string)
     test = object({
       scenario = string # tests/alerts/scenarios/<scenario>.json when trigger = k6
-      trigger  = string # k6 | deploy | eval-job : how the fault is injected
+      trigger  = string # k6 (live bot) | offline (real evaluator, mock backend, CI) | deploy | eval-job
     })
     remediation = string # none | page-only | rerun-eval | rollback-prompt | handoff-mode
     runbook     = string # path#anchor in this repo
@@ -75,9 +75,9 @@ variable "alert_rules" {
   validation {
     condition = alltrue([
       for k, r in var.alert_rules :
-      contains(["k6", "deploy", "eval-job"], r.test.trigger) && can(regex(var.patterns.slug, r.test.scenario))
+      contains(["k6", "offline", "deploy", "eval-job"], r.test.trigger) && can(regex(var.patterns.slug, r.test.scenario))
     ])
-    error_message = "every alert needs test = { scenario = <kebab-case>, trigger = k6|deploy|eval-job }: an alert without a fault that proves it fires is untested."
+    error_message = "every alert needs test = { scenario = <kebab-case>, trigger = k6|offline|deploy|eval-job }: an alert without a fault that proves it fires is untested."
   }
   validation {
     condition = alltrue([

@@ -3,7 +3,8 @@
 
 Reads terraform/grafana_content.tf (rule slug, test scenario, trigger, remediation, runbook) and
 tests/alerts/scenarios/*.json. Exit 1 on: missing scenario file for a `k6` alert, scenario whose
-alert_uid is not a rule, runbook anchor missing from docs/RUNBOOKS.md. Alerts triggered by `deploy`
+alert_uid is not a rule, runbook anchor missing from docs/RUNBOOKS.md. Alerts with trigger `offline` need a test in
+tests/alerts/test_eval_alerts.py. Alerts triggered by `deploy`
 or `eval-job` are listed as "not automated yet" (warning), never silently ignored.
 
     python scripts/check_alert_coverage.py
@@ -42,6 +43,10 @@ for slug, r in rules.items():
             errors.append(f"{slug}: trigger=k6 but tests/alerts/scenarios/{r['scenario']}.json is missing")
         elif sc["alert_uid"] != f"{project}-{slug}":
             errors.append(f"{slug}: scenario alert_uid {sc['alert_uid']!r} != {project}-{slug}")
+    elif r["trigger"] == "offline":
+        src = (ROOT / "tests" / "alerts" / "test_eval_alerts.py").read_text()
+        if f'"{slug}"' not in src:
+            errors.append(f"{slug}: trigger=offline but tests/alerts/test_eval_alerts.py has no test for it")
     else:
         warnings.append(f"{slug}: test trigger '{r['trigger']}' is not automated yet (no k6 scenario)")
     anchor = (r["runbook"] or "").split("#")[-1]
@@ -56,5 +61,5 @@ for e in errors:
     print("ERROR  ", e)
 for w in warnings:
     print("WARN   ", w)
-print(f"{len(rules)} alert(s), {sum(1 for r in rules.values() if r['trigger'] == 'k6')} automated by k6, {len(errors)} error(s)")
+print(f"{len(rules)} alert(s), {sum(1 for r in rules.values() if r['trigger'] == 'k6')} live (k6), {sum(1 for r in rules.values() if r['trigger'] == 'offline')} offline, {len(errors)} error(s)")
 sys.exit(1 if errors else 0)
