@@ -35,16 +35,28 @@ variable "lookback" {
 }
 
 variable "alert_rules" {
-  description = "slug => threshold rule: agg(over_time(metric[lookback])) <comparator> threshold"
+  description = <<-EOT
+    slug => rule. The query is either `expr` (full PromQL, for ratios) or metric/agg/over_time, which
+    builds agg(over_time(metric[lookback])). Every rule must declare how it is tested (`test`), what
+    recovers it (`remediation`) and where a human reads what to do (`runbook`).
+  EOT
   type = map(object({
     title      = string
-    metric     = string
-    agg        = string
-    over_time  = string
+    severity   = string
     comparator = string # gt | lt
     threshold  = number
-    severity   = string
     summary    = string
+    for        = optional(string, "0s")
+    expr       = optional(string)
+    metric     = optional(string)
+    agg        = optional(string)
+    over_time  = optional(string)
+    test = object({
+      scenario = string # tests/alerts/scenarios/<scenario>.json when trigger = k6
+      trigger  = string # k6 | deploy | eval-job : how the fault is injected
+    })
+    remediation = string # none | page-only | rerun-eval | rollback-prompt | handoff-mode
+    runbook     = string # path#anchor in this repo
   }))
   validation {
     condition = alltrue([
@@ -52,6 +64,27 @@ variable "alert_rules" {
       can(regex(var.patterns.slug, k)) && can(regex(var.patterns.severity, r.severity)) && contains(["gt", "lt"], r.comparator)
     ])
     error_message = "alert rule slugs must be kebab-case, severity info|warning|critical, comparator gt|lt."
+  }
+  validation {
+    condition = alltrue([
+      for k, r in var.alert_rules :
+      r.expr != null || (r.metric != null && r.agg != null && r.over_time != null)
+    ])
+    error_message = "each alert rule needs `expr`, or all of metric + agg + over_time."
+  }
+  validation {
+    condition = alltrue([
+      for k, r in var.alert_rules :
+      contains(["k6", "deploy", "eval-job"], r.test.trigger) && can(regex(var.patterns.slug, r.test.scenario))
+    ])
+    error_message = "every alert needs test = { scenario = <kebab-case>, trigger = k6|deploy|eval-job }: an alert without a fault that proves it fires is untested."
+  }
+  validation {
+    condition = alltrue([
+      for k, r in var.alert_rules :
+      contains(["none", "page-only", "rerun-eval", "rollback-prompt", "handoff-mode"], r.remediation) && can(regex("^[A-Za-z0-9_./-]+#[a-z0-9-]+$", r.runbook))
+    ])
+    error_message = "remediation must be none|page-only|rerun-eval|rollback-prompt|handoff-mode and runbook must look like docs/RUNBOOKS.md#anchor."
   }
 }
 
@@ -80,11 +113,15 @@ resource "grafana_rule_group" "alerts" {
       uid            = "${var.project}-${rule.key}"
       name           = rule.value.title
       condition      = "C"
-      for            = "0s"
+      for            = rule.value.for
       no_data_state  = "NoData"
       exec_err_state = "Error"
-      labels         = { team = var.team_label, severity = rule.value.severity }
-      annotations    = { summary = rule.value.summary }
+      labels         = { team = var.team_label, severity = rule.value.severity, remediation = rule.value.remediation }
+      annotations = {
+        summary       = rule.value.summary
+        runbook_url   = rule.value.runbook
+        test_scenario = rule.value.test.scenario
+      }
 
       data {
         ref_id         = "A"
@@ -96,7 +133,7 @@ resource "grafana_rule_group" "alerts" {
         model = jsonencode({
           refId   = "A"
           instant = true
-          expr    = "${rule.value.agg}(${rule.value.over_time}(${rule.value.metric}[${var.lookback}]))"
+          expr    = coalesce(rule.value.expr, "${rule.value.agg}(${rule.value.over_time}(${rule.value.metric}[${var.lookback}]))")
         })
       }
       data {

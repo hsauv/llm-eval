@@ -1,0 +1,28 @@
+{
+  "alert_uid": "llm-eval-handoff-spike",
+  "alert_title": "Support bot hand-off spike",
+  "description": "Users start asking things the KB does not cover. Healthy baseline hands off ~49% (measured); the fault drives ~100%.",
+  "healthy_questions": [
+    "Can I get a refund on my annual plan?",
+    "How do I cancel my subscription?",
+    "How do I reset my password?",
+    "Do you offer a free trial?",
+    "What payment methods do you accept?",
+    "How do I contact support?",
+    "Can I change my plan later?",
+    "Is my data encrypted?"
+  ],
+  "fault_questions": [
+    "Does the platform integrate with quantum teleportation hardware?",
+    "What is the airspeed velocity of an unladen swallow?",
+    "Can you recommend a sourdough starter recipe?",
+    "Who won the 1998 world cup?",
+    "Is there a Klingon language pack?"
+  ],
+  "baseline_rps": 1,
+  "baseline_seconds": 900,
+  "inject_rps": 3,
+  "detect_sla_s": 1200,
+  "recover_rps": 3,
+  "recover_sla_s": 1500
+}

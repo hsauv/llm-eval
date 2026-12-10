@@ -76,6 +76,13 @@ apply of these modules: Grafana rejects a second folder titled "LLM Eval" and du
 Then `terraform apply` (the operator service account is renamed in place via `moved` blocks; the
 Operator Helm release and its secrets are destroyed).
 
+### Alerts are tested, not just defined
+Every rule in `local.alert_rules` must declare `test` (scenario + trigger), `remediation` and `runbook`
+(`docs/RUNBOOKS.md#anchor`); the module's validations are exercised by
+`terraform -chdir=modules/grafana-alerting test`. `scripts/check_alert_coverage.py` ties rules to
+k6 scenarios in `tests/alerts/` (fault injection: must fire, must resolve, no false positive on baseline).
+See `tests/alerts/README.md`.
+
 ### Cardinality
 `observability/cardinality-budgets.yaml` + `python scripts/cardinality_check.py [--live]`, driven by the
 `metrics-cardinality` agent (`.claude/agents/`). Run it before merging metric/label/alert changes.
