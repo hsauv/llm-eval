@@ -24,5 +24,17 @@ Run it against staging/the POC stack: it sends synthetic traffic that skews outc
 (`ungrounded-answers`: `BOT_PROMPT_VERSION=v2`); `eval-job` = reserved for an end-to-end run of the eval CronJob
 (`kubectl create job --from=cronjob/llm-eval`) to prove the Alloy->Grafana->alert path; not built.
 
-Tuning loop: change the threshold in `terraform/grafana_content.tf`, rerun the scenario, and put the
-measured baseline, time-to-fire and false-positive count in the PR description.
+## Tuning loop
+```bash
+python scripts/tune_thresholds.py --since 6h        # read-only: healthy window on the stack vs the fault value
+python scripts/tune_thresholds.py --since 6h --apply  # edits terraform/grafana_content.tf locally (never the cloud)
+```
+For each alert it prints the live healthy value (worst case over the window), the fault value (offline
+evaluator fixture, k6 scenario, or measured production incident), and one verdict: `OK`, `THIN MARGIN`,
+`FALSE-POSITIVE RISK`, `MISSES THE FAULT` or `NO SEPARATION`, with a suggested threshold when it can give one.
+
+**Guard:** the healthy window must contain only healthy traffic. If it includes requests from a non-`v1`
+prompt the script warns, treats verdicts as advisory, and refuses `--apply` (override: `--force`). Wait for a
+clean window (the eval gauges also lag up to 35 minutes: 15-minute pushes + the 20m lookback) before trusting it.
+
+Then: review `git diff`, run the tests, put the measured numbers in the PR, merge, `terraform apply`.

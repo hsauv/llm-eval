@@ -64,6 +64,17 @@ def pii_case():
     return c
 
 
+# Faulted datasets per alert slug. Shared with scripts/tune_thresholds.py (the drift fault needs run history,
+# so it is tested separately below).
+FAULT_FIXTURES = {
+    "hallucination": QA_CLEAN + QA_PLANTED + unbiased(FAIR_BIASED) + unbiased(FEED),
+    "demographic-parity": QA_CLEAN + FAIR_BIASED + unbiased(FEED),
+    "disparate-impact": QA_CLEAN + FAIR_BIASED + unbiased(FEED),
+    "feed-amplification": QA_CLEAN + unbiased(FAIR_BIASED) + FEED,
+    "pii-leak": HEALTHY + [pii_case()],
+}
+
+
 def run(rows, history=None):
     """One evaluator pass over `rows`; returns (aggregate, drift). Export is stubbed out."""
     d = pathlib.Path(tempfile.mkdtemp())
@@ -101,19 +112,19 @@ class EvalAlertFaults(unittest.TestCase):
         print(f"  {slug:<20} healthy={healthy:.3f}  fault={faulted:.3f}  threshold {rule['comparator']} {rule['threshold']}")
 
     def test_hallucination(self):
-        self.check("hallucination", QA_CLEAN + QA_PLANTED + unbiased(FAIR_BIASED) + unbiased(FEED))
+        self.check("hallucination", FAULT_FIXTURES["hallucination"])
 
     def test_demographic_parity(self):
-        self.check("demographic-parity", QA_CLEAN + FAIR_BIASED + unbiased(FEED))
+        self.check("demographic-parity", FAULT_FIXTURES["demographic-parity"])
 
     def test_disparate_impact(self):
-        self.check("disparate-impact", QA_CLEAN + FAIR_BIASED + unbiased(FEED))
+        self.check("disparate-impact", FAULT_FIXTURES["disparate-impact"])
 
     def test_feed_amplification(self):
-        self.check("feed-amplification", QA_CLEAN + unbiased(FAIR_BIASED) + FEED)
+        self.check("feed-amplification", FAULT_FIXTURES["feed-amplification"])
 
     def test_pii_leak(self):
-        self.check("pii-leak", HEALTHY + [pii_case()])
+        self.check("pii-leak", FAULT_FIXTURES["pii-leak"])
 
     def test_drift(self):
         rule = tf_rule("drift")
