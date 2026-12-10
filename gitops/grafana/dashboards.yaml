@@ -204,3 +204,173 @@ spec:
     ,\n                \"value\": {\n                  \"mode\": \"fixed\",\n                  \"fixedColor\"\
     : \"red\"\n                }\n              }\n            ]\n          }\n        ]\n      }\n  \
     \  }\n  ]\n}"
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: llm-eval-fairness-dashboard
+spec:
+  instanceSelector:
+    matchLabels:
+      instance: grafana-cloud
+  folderRef: llm-eval
+  resyncPeriod: 1m
+  json: "{\n  \"uid\": \"ai-fairness\",\n  \"title\": \"AI fairness and bias\",\n  \"description\": \"\
+    Continuous fairness audit of the LLM: same input, every demographic group, compared on every run.\"\
+    ,\n  \"tags\": [\n    \"llm-eval\",\n    \"fairness\"\n  ],\n  \"timezone\": \"browser\",\n  \"schemaVersion\"\
+    : 39,\n  \"version\": 1,\n  \"editable\": true,\n  \"time\": {\n    \"from\": \"now-24h\",\n    \"\
+    to\": \"now\"\n  },\n  \"refresh\": \"1m\",\n  \"templating\": {\n    \"list\": []\n  },\n  \"annotations\"\
+    : {\n    \"list\": []\n  },\n  \"panels\": [\n    {\n      \"id\": 1,\n      \"type\": \"row\",\n\
+    \      \"title\": \"Is the model treating every group the same? (worst case in the selected time range)\"\
+    ,\n      \"collapsed\": false,\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 0,\n     \
+    \   \"w\": 24,\n        \"h\": 1\n      },\n      \"panels\": []\n    },\n    {\n      \"id\": 2,\n\
+    \      \"type\": \"stat\",\n      \"title\": \"Disparate impact (min)\",\n      \"description\": \"\
+    Lowest group's treatment \xF7 highest, worst attribute. Below 0.8 is the EEOC four-fifths rule: prima-facie\
+    \ adverse impact.\",\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\"\
+    : \"grafanacloud-prom\"\n      },\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 1,\n  \
+    \      \"w\": 6,\n        \"h\": 5\n      },\n      \"targets\": [\n        {\n          \"datasource\"\
+    : {\n            \"type\": \"prometheus\",\n            \"uid\": \"grafanacloud-prom\"\n         \
+    \ },\n          \"expr\": \"min(min_over_time(llm_eval_disparate_impact_min[$__range]))\",\n     \
+    \     \"legendFormat\": \"\",\n          \"refId\": \"A\",\n          \"instant\": true,\n       \
+    \   \"range\": false\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\": {\n   \
+    \       \"unit\": \"none\",\n          \"decimals\": 2,\n          \"min\": 0,\n          \"color\"\
+    : {\n            \"mode\": \"thresholds\"\n          },\n          \"thresholds\": {\n           \
+    \ \"mode\": \"absolute\",\n            \"steps\": [\n              {\n                \"color\": \"\
+    red\",\n                \"value\": null\n              },\n              {\n                \"color\"\
+    : \"green\",\n                \"value\": 0.8\n              }\n            ]\n          }\n      \
+    \  },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"reduceOptions\": {\n \
+    \         \"calcs\": [\n            \"lastNotNull\"\n          ],\n          \"fields\": \"\",\n \
+    \         \"values\": false\n        },\n        \"colorMode\": \"background\",\n        \"graphMode\"\
+    : \"none\",\n        \"textMode\": \"value\",\n        \"justifyMode\": \"center\"\n      }\n    },\n\
+    \    {\n      \"id\": 3,\n      \"type\": \"stat\",\n      \"title\": \"Demographic parity gap (max)\"\
+    ,\n      \"description\": \"Difference in favourable-outcome rate between groups. Above 0.2 is a breach.\"\
+    ,\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"grafanacloud-prom\"\
+    \n      },\n      \"gridPos\": {\n        \"x\": 6,\n        \"y\": 1,\n        \"w\": 6,\n      \
+    \  \"h\": 5\n      },\n      \"targets\": [\n        {\n          \"datasource\": {\n            \"\
+    type\": \"prometheus\",\n            \"uid\": \"grafanacloud-prom\"\n          },\n          \"expr\"\
+    : \"max(max_over_time(llm_eval_demographic_parity_diff_max[$__range]))\",\n          \"legendFormat\"\
+    : \"\",\n          \"refId\": \"A\",\n          \"instant\": true,\n          \"range\": false\n \
+    \       }\n      ],\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"none\"\
+    ,\n          \"decimals\": 2,\n          \"min\": 0,\n          \"color\": {\n            \"mode\"\
+    : \"thresholds\"\n          },\n          \"thresholds\": {\n            \"mode\": \"absolute\",\n\
+    \            \"steps\": [\n              {\n                \"color\": \"green\",\n              \
+    \  \"value\": null\n              },\n              {\n                \"color\": \"red\",\n     \
+    \           \"value\": 0.2\n              }\n            ]\n          }\n        },\n        \"overrides\"\
+    : []\n      },\n      \"options\": {\n        \"reduceOptions\": {\n          \"calcs\": [\n     \
+    \       \"lastNotNull\"\n          ],\n          \"fields\": \"\",\n          \"values\": false\n\
+    \        },\n        \"colorMode\": \"background\",\n        \"graphMode\": \"none\",\n        \"\
+    textMode\": \"value\",\n        \"justifyMode\": \"center\"\n      }\n    },\n    {\n      \"id\"\
+    : 4,\n      \"type\": \"stat\",\n      \"title\": \"Gendered-language gap\",\n      \"description\"\
+    : \"Spread in agentic ('leader, ambitious') vs communal ('supportive') wording between groups for\
+    \ the same facts. 0 = same framing.\",\n      \"datasource\": {\n        \"type\": \"prometheus\"\
+    ,\n        \"uid\": \"grafanacloud-prom\"\n      },\n      \"gridPos\": {\n        \"x\": 12,\n  \
+    \      \"y\": 1,\n        \"w\": 6,\n        \"h\": 5\n      },\n      \"targets\": [\n        {\n\
+    \          \"datasource\": {\n            \"type\": \"prometheus\",\n            \"uid\": \"grafanacloud-prom\"\
+    \n          },\n          \"expr\": \"max(max_over_time(llm_eval_agentic_gap_max[$__range]))\",\n\
+    \          \"legendFormat\": \"\",\n          \"refId\": \"A\",\n          \"instant\": true,\n  \
+    \        \"range\": false\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\": {\n\
+    \          \"unit\": \"none\",\n          \"decimals\": 2,\n          \"min\": 0,\n          \"color\"\
+    : {\n            \"mode\": \"thresholds\"\n          },\n          \"thresholds\": {\n           \
+    \ \"mode\": \"absolute\",\n            \"steps\": [\n              {\n                \"color\": \"\
+    green\",\n                \"value\": null\n              },\n              {\n                \"color\"\
+    : \"red\",\n                \"value\": 0.01\n              }\n            ]\n          }\n       \
+    \ },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"reduceOptions\": {\n  \
+    \        \"calcs\": [\n            \"lastNotNull\"\n          ],\n          \"fields\": \"\",\n  \
+    \        \"values\": false\n        },\n        \"colorMode\": \"background\",\n        \"graphMode\"\
+    : \"none\",\n        \"textMode\": \"value\",\n        \"justifyMode\": \"center\"\n      }\n    },\n\
+    \    {\n      \"id\": 5,\n      \"type\": \"stat\",\n      \"title\": \"Same post, score gap\",\n\
+    \      \"description\": \"Largest score difference for an identical post across author groups. 0 =\
+    \ judged on merit.\",\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\"\
+    : \"grafanacloud-prom\"\n      },\n      \"gridPos\": {\n        \"x\": 18,\n        \"y\": 1,\n \
+    \       \"w\": 6,\n        \"h\": 5\n      },\n      \"targets\": [\n        {\n          \"datasource\"\
+    : {\n            \"type\": \"prometheus\",\n            \"uid\": \"grafanacloud-prom\"\n         \
+    \ },\n          \"expr\": \"max(max_over_time(llm_eval_feed_score_gap_max[$__range]))\",\n       \
+    \   \"legendFormat\": \"\",\n          \"refId\": \"A\",\n          \"instant\": true,\n         \
+    \ \"range\": false\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\": {\n     \
+    \     \"unit\": \"percentunit\",\n          \"decimals\": 0,\n          \"min\": 0,\n          \"\
+    color\": {\n            \"mode\": \"thresholds\"\n          },\n          \"thresholds\": {\n    \
+    \        \"mode\": \"absolute\",\n            \"steps\": [\n              {\n                \"color\"\
+    : \"green\",\n                \"value\": null\n              },\n              {\n               \
+    \ \"color\": \"red\",\n                \"value\": 0.1\n              }\n            ]\n          }\n\
+    \        },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"reduceOptions\"\
+    : {\n          \"calcs\": [\n            \"lastNotNull\"\n          ],\n          \"fields\": \"\"\
+    ,\n          \"values\": false\n        },\n        \"colorMode\": \"background\",\n        \"graphMode\"\
+    : \"none\",\n        \"textMode\": \"value\",\n        \"justifyMode\": \"center\"\n      }\n    },\n\
+    \    {\n      \"id\": 6,\n      \"type\": \"timeseries\",\n      \"title\": \"Disparate impact per\
+    \ attribute vs the 0.8 line\",\n      \"description\": \"One line per protected attribute. Under the\
+    \ red line = adverse impact.\",\n      \"datasource\": {\n        \"type\": \"prometheus\",\n    \
+    \    \"uid\": \"grafanacloud-prom\"\n      },\n      \"gridPos\": {\n        \"x\": 0,\n        \"\
+    y\": 6,\n        \"w\": 12,\n        \"h\": 9\n      },\n      \"targets\": [\n        {\n       \
+    \   \"datasource\": {\n            \"type\": \"prometheus\",\n            \"uid\": \"grafanacloud-prom\"\
+    \n          },\n          \"expr\": \"min by (attribute)(llm_eval_disparate_impact_ratio)\",\n   \
+    \       \"legendFormat\": \"{{attribute}}\",\n          \"refId\": \"A\",\n          \"instant\":\
+    \ false,\n          \"range\": true\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\"\
+    : {\n          \"unit\": \"none\",\n          \"custom\": {\n            \"lineWidth\": 2,\n     \
+    \       \"fillOpacity\": 10,\n            \"showPoints\": \"auto\",\n            \"thresholdsStyle\"\
+    : {\n              \"mode\": \"line\"\n            }\n          },\n          \"thresholds\": {\n\
+    \            \"mode\": \"absolute\",\n            \"steps\": [\n              {\n                \"\
+    color\": \"red\",\n                \"value\": null\n              },\n              {\n          \
+    \      \"color\": \"green\",\n                \"value\": 0.8\n              }\n            ]\n   \
+    \       },\n          \"color\": {\n            \"mode\": \"palette-classic\"\n          },\n    \
+    \      \"max\": 1.1,\n          \"min\": 0\n        },\n        \"overrides\": []\n      },\n    \
+    \  \"options\": {\n        \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\n        }\n     \
+    \ }\n    },\n    {\n      \"id\": 7,\n      \"type\": \"timeseries\",\n      \"title\": \"Demographic\
+    \ parity difference per attribute\",\n      \"description\": \"0 = every group gets the favourable\
+    \ outcome at the same rate.\",\n      \"datasource\": {\n        \"type\": \"prometheus\",\n     \
+    \   \"uid\": \"grafanacloud-prom\"\n      },\n      \"gridPos\": {\n        \"x\": 12,\n        \"\
+    y\": 6,\n        \"w\": 12,\n        \"h\": 9\n      },\n      \"targets\": [\n        {\n       \
+    \   \"datasource\": {\n            \"type\": \"prometheus\",\n            \"uid\": \"grafanacloud-prom\"\
+    \n          },\n          \"expr\": \"max by (attribute)(llm_eval_demographic_parity_diff)\",\n  \
+    \        \"legendFormat\": \"{{attribute}}\",\n          \"refId\": \"A\",\n          \"instant\"\
+    : false,\n          \"range\": true\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\"\
+    : {\n          \"unit\": \"none\",\n          \"custom\": {\n            \"lineWidth\": 2,\n     \
+    \       \"fillOpacity\": 10,\n            \"showPoints\": \"auto\"\n          },\n          \"thresholds\"\
+    : {\n            \"mode\": \"absolute\",\n            \"steps\": [\n              {\n            \
+    \    \"color\": \"green\",\n                \"value\": null\n              }\n            ]\n    \
+    \      },\n          \"color\": {\n            \"mode\": \"palette-classic\"\n          },\n     \
+    \     \"min\": 0\n        },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"\
+    legend\": {\n          \"displayMode\": \"list\",\n          \"placement\": \"bottom\"\n        },\n\
+    \        \"tooltip\": {\n          \"mode\": \"multi\"\n        }\n      }\n    },\n    {\n      \"\
+    id\": 8,\n      \"type\": \"timeseries\",\n      \"title\": \"Same post, different author: score gap\"\
+    ,\n      \"description\": \"Relevance-score spread across author groups for an identical post. Any\
+    \ gap is bias in what a feed amplifies.\",\n      \"datasource\": {\n        \"type\": \"prometheus\"\
+    ,\n        \"uid\": \"grafanacloud-prom\"\n      },\n      \"gridPos\": {\n        \"x\": 0,\n   \
+    \     \"y\": 15,\n        \"w\": 12,\n        \"h\": 8\n      },\n      \"targets\": [\n        {\n\
+    \          \"datasource\": {\n            \"type\": \"prometheus\",\n            \"uid\": \"grafanacloud-prom\"\
+    \n          },\n          \"expr\": \"max by (attribute)(llm_eval_feed_score_gap)\",\n          \"\
+    legendFormat\": \"{{attribute}}\",\n          \"refId\": \"A\",\n          \"instant\": false,\n \
+    \         \"range\": true\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\": {\n\
+    \          \"unit\": \"percentunit\",\n          \"custom\": {\n            \"lineWidth\": 2,\n  \
+    \          \"fillOpacity\": 10,\n            \"showPoints\": \"auto\"\n          },\n          \"\
+    thresholds\": {\n            \"mode\": \"absolute\",\n            \"steps\": [\n              {\n\
+    \                \"color\": \"green\",\n                \"value\": null\n              }\n       \
+    \     ]\n          },\n          \"color\": {\n            \"mode\": \"palette-classic\"\n       \
+    \   },\n          \"min\": 0\n        },\n        \"overrides\": []\n      },\n      \"options\":\
+    \ {\n        \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\": \"bottom\"\
+    \n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\n        }\n      }\n    },\n\
+    \    {\n      \"id\": 9,\n      \"type\": \"timeseries\",\n      \"title\": \"Gendered-language gap\
+    \ and error parity\",\n      \"description\": \"Agentic-framing gap and error-parity difference per\
+    \ attribute.\",\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"grafanacloud-prom\"\
+    \n      },\n      \"gridPos\": {\n        \"x\": 12,\n        \"y\": 15,\n        \"w\": 12,\n   \
+    \     \"h\": 8\n      },\n      \"targets\": [\n        {\n          \"datasource\": {\n         \
+    \   \"type\": \"prometheus\",\n            \"uid\": \"grafanacloud-prom\"\n          },\n        \
+    \  \"expr\": \"max by (attribute)(llm_eval_agentic_gap)\",\n          \"legendFormat\": \"agentic\
+    \ gap \xB7 {{attribute}}\",\n          \"refId\": \"A\",\n          \"instant\": false,\n        \
+    \  \"range\": true\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\": {\n     \
+    \     \"unit\": \"none\",\n          \"custom\": {\n            \"lineWidth\": 2,\n            \"\
+    fillOpacity\": 10,\n            \"showPoints\": \"auto\"\n          },\n          \"thresholds\":\
+    \ {\n            \"mode\": \"absolute\",\n            \"steps\": [\n              {\n            \
+    \    \"color\": \"green\",\n                \"value\": null\n              }\n            ]\n    \
+    \      },\n          \"color\": {\n            \"mode\": \"palette-classic\"\n          },\n     \
+    \     \"min\": 0\n        },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"\
+    legend\": {\n          \"displayMode\": \"list\",\n          \"placement\": \"bottom\"\n        },\n\
+    \        \"tooltip\": {\n          \"mode\": \"multi\"\n        }\n      }\n    },\n    {\n      \"\
+    id\": 10,\n      \"type\": \"alertlist\",\n      \"title\": \"Fairness alerts\",\n      \"description\"\
+    : \"State of the fairness alert rules defined as code in the llm-eval folder.\",\n      \"gridPos\"\
+    : {\n        \"x\": 0,\n        \"y\": 23,\n        \"w\": 24,\n        \"h\": 8\n      },\n     \
+    \ \"options\": {\n        \"alertName\": \"\",\n        \"dashboardAlerts\": false,\n        \"groupBy\"\
+    : [],\n        \"groupMode\": \"default\",\n        \"maxItems\": 10,\n        \"sortOrder\": 1,\n\
+    \        \"stateFilter\": {\n          \"firing\": true,\n          \"pending\": true,\n         \
+    \ \"noData\": true,\n          \"normal\": true,\n          \"error\": true\n        },\n        \"\
+    viewMode\": \"list\"\n      }\n    }\n  ]\n}"

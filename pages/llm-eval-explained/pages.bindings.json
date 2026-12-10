@@ -178,5 +178,50 @@
       "instant": true,
       "format": "table"
     }
+  },
+  "impactByAttr": {
+    "title": "Latest disparate impact ratio per protected attribute (4/5ths rule, last 6 h)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "min by (attribute)(last_over_time(llm_eval_disparate_impact_ratio[6h]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "impactWorst": {
+    "title": "Worst disparate impact ratio, 4/5ths rule (last 6 h, 1 = equal treatment)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "min(min_over_time(llm_eval_disparate_impact_min[6h]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "parityWorst": {
+    "title": "Worst demographic parity difference (last 6 h, 0 = equal)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(max_over_time(llm_eval_demographic_parity_diff_max[6h]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "agenticWorst": {
+    "title": "Worst gendered-language gap (last 6 h, 0 = same framing)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(max_over_time(llm_eval_agentic_gap_max[6h]))",
+      "instant": true,
+      "format": "table"
+    }
+  },
+  "feedGapWorst": {
+    "title": "Largest score gap for the identical post across authors (last 6 h, 0 = judged on merit)",
+    "datasourceUid": "grafanacloud-prom",
+    "query": {
+      "expr": "max(max_over_time(llm_eval_feed_score_gap_max[6h]))",
+      "instant": true,
+      "format": "table"
+    }
   }
 }
