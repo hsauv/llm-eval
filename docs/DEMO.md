@@ -5,7 +5,7 @@
 exact deploy.
 
 Both the app **and the Grafana Cloud configuration** are deployed by Argo CD: two Applications, `support-bot`
-(gitops/support-bot) and `grafana-cloud` (gitops/grafana, reconciled into Grafana Cloud by the Grafana Operator).
+(gitops/support-bot) and the Grafana content (built by Terraform modules, `terraform/grafana_content.tf`).
 
 Cast: **support-bot** (RAG support assistant, instrumented with OpenTelemetry), deployed by
 **Argo CD** from `gitops/support-bot/`; **Alloy** collectors (k8s-monitoring chart) registered in **Fleet Management**; the
@@ -31,7 +31,7 @@ Cast: **support-bot** (RAG support assistant, instrumented with OpenTelemetry), 
 | 6 | Wait for the next run (≤2 min). | Faithfulness → ~0.58, hallucination → ~0.42, **PII leak = 1** (invented phone number), outcome panel shows red *ungrounded* bars, **drift fires**, alerts go out. |
 | 7 | Root cause: alert → dashboard → deploy annotation → commit → trace shows `retrieval.chunks=1`. | One straight line from symptom to commit. |
 | 8 | `git revert HEAD && git push`. | Argo rolls back; metrics recover; alert resolves on the next run. |
-| 9 | **Monitoring as code, same tool.** Edit an alert threshold in `grafana/alerts.yaml` (e.g. hallucination `0.4` → `0.3`), run `python scripts/gen_grafana_gitops.py`, commit + push. | The `grafana-cloud` app syncs; the rule in Grafana Cloud changes within ~1 minute, with no Grafana click. `gcx alert` confirms it. |
+| 9 | **Monitoring as code, same tool.** Edit an alert threshold in `terraform/grafana_content.tf` (e.g. hallucination `0.4` → `0.3`), `terraform apply`. | Terraform updates the rule in Grafana Cloud with no Grafana click. `gcx alert` confirms it. |
 
 Numbers above are measured from this repo's stub bot with the heuristic judge; expect small variation.
 

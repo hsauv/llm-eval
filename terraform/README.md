@@ -6,8 +6,8 @@ EKS (VPC, managed nodes, EBS CSI)
  │    ├─ pipeline k8s-metrics   → cAdvisor + Alloy self metrics → Cloud Prometheus
  │    └─ pipeline llm-eval-otlp → OTLP receiver :4318 → Cloud OTLP gateway
  └─ llm-eval CronJob (+ PVC for drift history) ── OTLP ──▶ Alloy receiver
-Grafana Cloud content (folder, dashboard, alert + recording rules, contact point, policy) is NOT here:
-it lives in ../gitops/grafana and is reconciled by the Grafana Operator via Argo CD (see below)
+Grafana Cloud content (folder, dashboards, alert + recording rules, contact point, policy) is built by
+Terraform modules (modules/naming, grafana-dashboards, grafana-alerting; wired in grafana_content.tf)
 ```
 
 Telemetry is collected by Grafana's `k8s-monitoring` chart (`k8s_monitoring.tf`): cluster metrics,
@@ -38,7 +38,7 @@ terraform init
 
 # Stage 1: credentials that later provider configuration depends on
 terraform apply \
-  -target=grafana_cloud_stack_service_account_token.operator \
+  -target=grafana_cloud_stack_service_account_token.terraform \
   -target=grafana_cloud_stack_service_account_token.argocd \
   -target=grafana_cloud_access_policy_token.terraform_fleet \
   -target=grafana_cloud_access_policy_token.alloy
@@ -55,11 +55,30 @@ Grafana Cloud → Connections → Collector/Fleet Management.
 ## Who owns what
 | Owner | Manages |
 |---|---|
-| **Terraform** (this folder) | Alloy, Fleet Management pipelines, Argo CD, Grafana Operator install, all credentials/secrets |
-| **Argo CD** | App 1 `support-bot` (gitops/support-bot) and App 2 `grafana-cloud` (gitops/grafana → Grafana Operator → Grafana Cloud) |
+| **Terraform** (this folder) | Alloy, Fleet Management pipelines, Argo CD, all credentials/secrets, **and all Grafana content**: folder, dashboards, alert + recording rules, contact point, notification policy |
+| **Argo CD** | the `support-bot` app (gitops/support-bot) only |
 
-Edit dashboards/alerts in `../grafana/`, run `python ../scripts/gen_grafana_gitops.py`, commit and push;
-Argo syncs it into Grafana Cloud. Do not also manage them in Terraform.
+Dashboards: edit `../grafana/*-dashboard.json`. Alerts/recording rules: edit `local.alert_rules` /
+`local.recording_rules` in `grafana_content.tf`. Then `terraform apply`.
+
+### Naming convention (enforced by `modules/naming` + variable validation)
+| Object | Pattern | Example |
+|---|---|---|
+| Folder uid | `<project>-<env>` | `llm-eval-poc` |
+| Alert rule uid | `<project>-<slug>` | `llm-eval-hallucination` |
+| Rule group / contact point | `<project>-<env>-<kind>` | `llm-eval-poc-alerts`, `llm-eval-poc-email` |
+| Recording rule | `level:metric:operation` | `llm_eval:hallucination_rate:max` |
+All lowercase kebab-case; a bad slug/severity/recording name fails `terraform validate/plan`.
+
+### Migrating from the Operator-managed setup
+Remove the old `grafana-cloud` Argo app and let it prune (or delete the Operator CRs) BEFORE the first
+apply of these modules: Grafana rejects a second folder titled "LLM Eval" and duplicate rule uids.
+Then `terraform apply` (the operator service account is renamed in place via `moved` blocks; the
+Operator Helm release and its secrets are destroyed).
+
+### Cardinality
+`observability/cardinality-budgets.yaml` + `python scripts/cardinality_check.py [--live]`, driven by the
+`metrics-cardinality` agent (`.claude/agents/`). Run it before merging metric/label/alert changes.
 
 ## Demo stack (GitOps)
 Terraform also installs **Argo CD** (watching `gitops/support-bot` in `gitops_repo_url`) and wires
