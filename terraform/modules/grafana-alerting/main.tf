@@ -163,11 +163,8 @@ resource "grafana_rule_group" "recording" {
   dynamic "rule" {
     for_each = var.recording_rules
     content {
-      name           = "record ${rule.key}"
-      condition      = "A"
-      for            = "0s"
-      no_data_state  = "NoData"
-      exec_err_state = "Error"
+      name = "record ${rule.key}"
+      # condition / no_data_state / exec_err_state conflict with `record` in the provider: omit them
       record {
         metric                = rule.key
         from                  = "A"
