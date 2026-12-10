@@ -71,10 +71,8 @@ Dashboards: edit `../grafana/*-dashboard.json`. Alerts/recording rules: edit `lo
 All lowercase kebab-case; a bad slug/severity/recording name fails `terraform validate/plan`.
 
 ### Migrating from the Operator-managed setup
-Remove the old `grafana-cloud` Argo app and let it prune (or delete the Operator CRs) BEFORE the first
-apply of these modules: Grafana rejects a second folder titled "LLM Eval" and duplicate rule uids.
-Then `terraform apply` (the operator service account is renamed in place via `moved` blocks; the
-Operator Helm release and its secrets are destroyed).
+Follow `MIGRATION.md` in this folder. The Argo app has no deletion finalizer, so removing it does NOT prune
+the Operator resources: delete them explicitly (while the Operator still runs) before the first apply.
 
 ### Alerts are tested, not just defined
 Every rule in `local.alert_rules` must declare `test` (scenario + trigger), `remediation` and `runbook`
