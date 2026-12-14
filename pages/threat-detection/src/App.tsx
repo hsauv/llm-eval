@@ -4,7 +4,7 @@ import type { QueryResult } from '@grafana/pages';
 
 /* ---------- live-data helpers ---------- */
 
-function firstNumber(r: QueryResult): number | undefined {
+function lastNumber(r: QueryResult): number | undefined {
   for (const f of r.frames[0]?.fields ?? []) {
     if (f.type === 'number') {
       const v = f.values[f.values.length - 1];
@@ -14,128 +14,203 @@ function firstNumber(r: QueryResult): number | undefined {
   return undefined;
 }
 
-function stateRows(r: QueryResult): [string, number][] {
-  const out: [string, number][] = [];
-  for (const fr of r.frames) {
-    const num = fr.fields.find((f) => f.type === 'number');
-    if (!num) continue;
-    const label = Object.values(num.labels ?? {})[0] ?? fr.name ?? 'total';
-    const v = num.values[num.values.length - 1];
-    if (typeof v === 'number') out.push([String(label), v]);
-  }
-  return out.sort((a, b) => b[1] - a[1]);
-}
-
-function Live({ r, children }: { r: QueryResult; children: (r: QueryResult) => ReactNode }) {
+/** Renders `ok(value)` when the query returned data, `empty` when it returned none. */
+function Live({ r, ok, empty }: { r: QueryResult; ok: (n: number) => ReactNode; empty: string }) {
   if (r.state === 'loading') return <span className="muted">loading…</span>;
   if (r.state === 'error') return <span className="bad">query failed</span>;
-  return <>{children(r)}</>;
+  const n = lastNumber(r);
+  return n === undefined ? <span className="muted">{empty}</span> : <>{ok(n)}</>;
 }
 
-/* ---------- content (synthetic, labelled illustrative) ---------- */
+/* ---------- content: all data synthetic, IPs from 203.0.113.0/24 ---------- */
 
-const SIGMA = `title: Interactive shell in a pod (illustrative)
-id: 00000000-0000-0000-0000-000000000001   # synthetic id
-status: experimental
-logsource:
-  product: kubernetes
-  service: audit
+const SCRIPT_PUSH = `import base64, json, os, time, urllib.request
+
+URL = os.environ["LOKI_URL"]
+AUTH = base64.b64encode(
+    f'{os.environ["LOKI_USER"]}:{os.environ["LOKI_TOKEN"]}'.encode()
+).decode()
+
+def push(job, events):
+    """Send a list of dicts as JSON log lines under one stream."""
+    now = time.time_ns()
+    values = [[str(now + i), json.dumps(e)] for i, e in enumerate(events)]
+    body = json.dumps({"streams": [{"stream": {"job": job, "env": "demo"},
+                                    "values": values}]}).encode()
+    req = urllib.request.Request(URL, body, {
+        "Content-Type": "application/json",
+        "Authorization": "Basic " + AUTH})
+    urllib.request.urlopen(req).read()`;
+
+const ENV = `export LOKI_URL="https://<your-loki-host>/loki/api/v1/push"
+export LOKI_USER="<your-loki-user-id>"
+export LOKI_TOKEN="<token-with-logs:write>"   # keep in env vars, never in files or slides`;
+
+const S1_SIGMA = `title: Failed login
+name: failed_login
+logsource: { product: demo, service: auth }
 detection:
-  selection:
-    verb: create
-    objectRef.resource: pods
-    objectRef.subresource: exec
+  selection: { event: login_failed }
   condition: selection
+---
+title: Brute force
+correlation:
+  type: event_count
+  rules: [failed_login]
+  group-by: [src_ip]
+  timespan: 5m
+  condition: { gte: 10 }
 level: medium
-tags:
-  - attack.execution
-  - attack.t1609`;
+tags: [attack.credential_access, attack.t1110]
+# Unconfirmed: whether the Sigma Loki backend handles correlation rules.
+# Present this as the idea; the LogQL tabs are what actually runs.`;
 
-const LOGQL = `{job="kubernetes-audit"}
-  | json
-  | verb="create"
-  | objectRef_resource="pods"
-  | objectRef_subresource="exec"
-  | user_username!~"system:.*"`;
+const S1_A = `# Rule A: the burst. Query A returns the count per IP.
+# Add a Threshold expression B (input A, is above 9) as the alert condition.
+# Do not put the threshold in the query: an empty result would show No Data.
+sum by (src_ip) (
+  count_over_time({job="demo-auth"} | json | event="login_failed" [5m]))`;
 
-const ALERT = `# Grafana-managed alert rule, Loki datasource (illustrative)
-title: pod-exec-by-human
-condition: count_over_time(<LogQL above>[5m]) > 0
-for: 0m
-labels: { severity: medium, mitre: T1609 }
-annotations:
-  summary: "{{ $labels.user_username }} opened a shell in {{ $labels.objectRef_name }}"
-  runbook: docs/RUNBOOKS.md#pod-exec`;
+const S1_B = `# Rule B: the burst followed by a success from the same IP (severity=critical).
+# Threshold expression: is above 0.
+sum by (src_ip) (
+  count_over_time({job="demo-auth"} | json | event="login_failed" [5m])) > 9
+and
+sum by (src_ip) (
+  count_over_time({job="demo-auth"} | json | event="login_success" [5m])) > 0`;
 
-const SILENCE = `# The rule that watches the pipeline itself
-absent_over_time({job="kubernetes-audit"}[15m])`;
+const S1_ATTACK = `import time
+from push_logs import push
 
-const TETRAGON: Record<string, string> = {
-  audit: `apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata: { name: watch-shadow }          # illustrative
-spec:
-  kprobes:
-    - call: security_file_open
-      syscall: false
-      args: [{ index: 0, type: file }]
-      selectors:
-        - matchArgs:
-            - { index: 0, operator: Equal, values: ["/etc/shadow"] }`,
-  override: `# Same policy, plus an action that makes the call fail with EPERM.
-      selectors:
-        - matchArgs: [{ index: 0, operator: Equal, values: ["/etc/shadow"] }]
-          matchActions:
-            - { action: Override, argError: -1 }`,
-  sigkill: `# Strongest action: kill the process. Test in audit mode first.
-          matchActions:
-            - { action: Sigkill }`,
-};
+ATTACKER = "203.0.113.45"
 
-const CANARY = `POST /canary-hit            # webhook payload, synthetic values
-{
-  "token_id": "canary-0001",
-  "kind": "aws-credentials",
-  "source_ip": "203.0.113.7",
-  "user_agent": "aws-cli/2.x",
-  "seen_at": "2026-01-01T00:00:00Z"
+# normal traffic first, so the alert is not the only thing in the panel
+push("demo-auth", [
+    {"event": "login_success", "src_ip": "203.0.113.10", "user": "alice"},
+    {"event": "login_success", "src_ip": "203.0.113.11", "user": "bruno"},
+    {"event": "login_failed",  "src_ip": "203.0.113.12", "user": "chloe"},
+])
+
+# 15 failures from one IP over ~30 seconds
+for i in range(15):
+    push("demo-auth", [{"event": "login_failed", "src_ip": ATTACKER,
+                        "user": f"user{i % 4}", "path": "/api/login", "status": 401}])
+    time.sleep(2)
+
+# then a success from the same IP
+push("demo-auth", [{"event": "login_success", "src_ip": ATTACKER,
+                    "user": "user2", "path": "/api/login", "status": 200}])`;
+
+const S2_POLICY = `apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/exec", "secrets"]
+  - level: None          # drops everything else: this is also the cost story`;
+
+const S2_ALLOY = `local.file_match "audit" {
+  path_targets = [{ __path__ = "/tmp/kind-audit/audit.log", job = "kubernetes-audit", env = "demo" }]
+}
+
+loki.source.file "audit" {
+  targets    = local.file_match.audit.targets
+  forward_to = [loki.write.cloud.receiver]
+}
+
+loki.write "cloud" {
+  endpoint {
+    url = env("LOKI_URL")
+    basic_auth {
+      username = env("LOKI_USER")
+      password = env("LOKI_TOKEN")
+    }
+  }
 }`;
 
-const PHASES = [
-  ['1', 'Collect', 'Audit and authenticator logs reach Loki with stable labels. Alert first on a silent pipeline.'],
-  ['2', 'Detect', 'Port a handful of Sigma rules to LogQL; route to a contact point; no paging yet.'],
-  ['3', 'Tune', 'Review false positives for two weeks; add allow-lists; record every change in git.'],
-  ['4', 'Enforce', 'Move selected Tetragon policies from audit to Override. One policy at a time.'],
-  ['5', 'Evidence', 'Export alert history and change records for the control owner.'],
+const S2_RULE = `# Match create and get: newer kubectl can open exec over a WebSocket,
+# which the API server records as get. Keep only the verb your version emits
+# if you prefer a tighter rule.
+sum by (user_username, objectRef_namespace) (
+  count_over_time(
+    {job="kubernetes-audit"} | json
+      | verb=~"create|get"
+      | objectRef_resource="pods" | objectRef_subresource="exec"
+      [5m]))`;
+
+const S2_TRIGGER = `kubectl run demo-web --image=nginx --restart=Never
+kubectl wait --for=condition=Ready pod/demo-web
+kubectl exec -it demo-web -- sh`;
+
+const S2_FALLBACK = `from push_logs import push
+
+push("kubernetes-audit", [{
+    "verb": "create",
+    "user": {"username": "demo-dev@example.com"},
+    "objectRef": {"resource": "pods", "subresource": "exec",
+                  "namespace": "prod", "name": "demo-web"},
+    "sourceIPs": ["203.0.113.77"],
+}])`;
+
+const G_DROP = `loki.process "trim" {
+  forward_to = [loki.write.cloud.receiver]
+  stage.drop {
+    expression = ".*GET /healthz.*"
+  }
+}`;
+
+const G_VOLUME = `sum by (job) (bytes_over_time({job=~"demo-auth|kubernetes-audit"}[1h]))`;
+const G_SILENCE = `absent_over_time({job="kubernetes-audit"}[15m])
+# threshold: is above 0. No Data handling: Normal, on every rule including this one.`;
+
+const RUN_OF_SHOW: [string, string, string, string][] = [
+  ['0–2', 'Frame', 'Sources, Alloy, Loki, alert rules, IRM on one slide or Explore view', 'One pipeline, one query language'],
+  ['2–9', 'Scenario 1: brute force', '15 failed logins, then a success, from one IP; alert fires', 'A rule counts events over time; the second rule catches the success'],
+  ['9–14', 'Scenario 2: exec into a pod', 'kubectl exec appears as a Kubernetes audit event and an alert', 'Audit logs reveal what API logs alone do not'],
+  ['14–18', 'Scenario 3: respond', 'Alert routes to IRM, escalates, then Grafana Assistant investigates', 'From signal to answer without clicking through dashboards'],
+  ['18–20', 'Cost guardrails', 'Log volume panel, filter at source, pipeline-silence alert', 'Detection should not blow the log budget'],
 ];
 
-const SOC2 = [
-  ['CC7.1', 'Detect configuration changes and vulnerabilities', 'Audit-log rules, alert history', 'Verify'],
-  ['CC7.2', 'Monitor components for anomalies', 'Alert rules, dashboards', 'Verify'],
-  ['CC7.3', 'Evaluate security events', 'Alert state history, runbooks', 'Verify'],
-  ['CC8.1', 'Authorise and track changes', 'Rules kept in Terraform and git', 'Verify'],
+const SETUP: [string, string, string][] = [
+  ['Grafana Cloud stack', 'Loki, Alerting, IRM and Grafana Assistant enabled (check your entitlements)', 'All'],
+  ['Access policy token', 'Scope: logs write. Environment variables only', '1, 2'],
+  ['Local cluster', 'kind or minikube with Kubernetes API audit logging on', '2'],
+  ['Alloy', 'Runs on your laptop and tails the audit log file', '2'],
+  ['Synthetic log script', 'Python, standard library only', '1, 2 fallback'],
+  ['Folder and labels', 'Folder Security detections; labels team=platform-sec, severity, source=sigma', '1, 2, 3'],
 ];
 
-const CHECKLIST = [
-  'Audit logs reach Loki with stable labels',
-  'Pipeline-silent alert exists and was tested',
-  'Every rule has a runbook and an owner',
-  'Allow-lists reviewed after two weeks',
-  'Contact points tested end to end',
-  'Tetragon policies run in audit mode first',
-  'Canary tokens placed and a hit tested',
-  'Alert history retained for the audit period',
-  'Control mapping reviewed by the control owner',
-  'Links in this page checked against current docs',
+const PROMPTS: [string, string][] = [
+  ['Which source IPs had more than 10 failed logins in the last 15 minutes, and did any of them log in successfully?', 'A table or sentence naming 203.0.113.45'],
+  ['Show the failed and successful logins from 203.0.113.45 over time.', 'A time series or log panel it can pin to a dashboard'],
+  ['What usernames did 203.0.113.45 try?', 'The user0 to user3 values from the script'],
 ];
 
-const LINKS = [
-  ['Grafana Loki: LogQL', 'https://grafana.com/docs/loki/latest/query/'],
-  ['Grafana alerting', 'https://grafana.com/docs/grafana/latest/alerting/'],
-  ['Send AWS logs to Grafana Cloud', 'https://grafana.com/docs/grafana-cloud/send-data/logs/'],
-  ['Sigma rules', 'https://github.com/SigmaHQ/sigma'],
-  ['Tetragon', 'https://tetragon.io/docs/'],
-  ['Kubernetes audit logging', 'https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/'],
+const TALK: [string, string][] = [
+  ['Frame', 'Everything lands in Loki, so one query language and one alerting model cover all of it.'],
+  ['Scenario 1', 'One failed login is normal. Ten from one IP in five minutes is a pattern. A success after that is the one you page for.'],
+  ['Scenario 2', 'Your application logs cannot tell you someone opened a shell in a pod. The audit log can.'],
+  ['Scenario 3', 'The responder starts with a question already answered, and the result goes on a dashboard.'],
+  ['Guardrails', 'You decide what is logged, what is stored, and you get told if the pipeline goes quiet.'],
+];
+
+const OBJECTIONS: [string, string][] = [
+  ['Is this a replacement for our cloud security posture scanning?', 'No. Grafana does not do posture or compliance scanning. This is detection on logs and runtime events, and it complements a posture tool.'],
+  ['What will it do to our log bill?', 'Show the guardrails scene. Start with a few rules and measure the volume before adding more.'],
+  ['Who maintains the rules?', 'Rules live in Git and deploy from CI, so changes go through pull requests. Tuning is an ongoing job, and the first weeks need a review slot.'],
+  ['Does it work across our stacks?', 'Use labels and one notification policy tree. Test role-based access on a single stack before adding more stacks.'],
+  ['Can the AI block an attack?', 'No. The Assistant helps investigate. Blocking is a separate decision and needs separate controls.'],
+];
+
+const OPEN_QUESTIONS = [
+  'Confirm with the customer which of the three scenarios matters most; cut the others to one slide if time is short.',
+  'With real traffic you would exclude shared NAT addresses and service accounts. Mention it once, do not build it.',
+  'Does the customer run managed Kubernetes on AWS? Then real audit logs come from the cloud provider export and Alloy is replaced by a forwarder. Say it in one sentence.',
+  'The customer mentioned agents automating supervision. Ask what they expect an agent to do on a security alert before promising more than the Assistant.',
+  'Check which IRM notification channels the plan includes before promising SMS.',
+  'Adaptive Logs needs weeks of real data; mention it, do not demo it, and check availability on the stack first.',
 ];
 
 /* ---------- small components ---------- */
@@ -166,14 +241,24 @@ function Tabs<T extends string>({ id, items, value, onChange }: { id: string; it
   );
 }
 
-function Tag({ kind }: { kind: 'live' | 'illustrative' | 'verify' }) {
-  const text = kind === 'live' ? 'Live query' : kind === 'illustrative' ? 'Illustrative' : 'Verify before use';
+function Tag({ kind }: { kind: 'live' | 'synthetic' | 'unverified' }) {
+  const text = kind === 'live' ? 'Live query' : kind === 'synthetic' ? 'Synthetic data' : 'Unverified';
   return <span className={`tag ${kind}`}>{text}</span>;
+}
+
+function Steps({ items }: { items: ReactNode[] }) {
+  return <ol className="steps">{items.map((s, i) => <li key={i}>{s}</li>)}</ol>;
+}
+
+function useTab<T extends string>(key: string, values: readonly T[], description: string): [T, (v: T) => void] {
+  const [raw, set] = useUrlState(key, values[0], { description, values: [...values] });
+  const v = values.find((x) => x === raw) ?? values[0];
+  return [v, set as (v: T) => void];
 }
 
 /* ---------- sections ---------- */
 
-function Architecture() {
+function Pipeline() {
   const box = (x: number, y: number, w: number, t: string, s: string) => (
     <g>
       <rect x={x} y={y} width={w} height={54} rx={6} fill="none" stroke="var(--grafana-page-border-strong)" />
@@ -181,117 +266,186 @@ function Architecture() {
       <text x={x + w / 2} y={y + 42} textAnchor="middle" fill="var(--grafana-page-text-secondary)" fontSize="11">{s}</text>
     </g>
   );
-  const arrow = (x1: number, x2: number, y: number) => (
-    <line x1={x1} y1={y} x2={x2} y2={y} stroke="var(--grafana-page-text-secondary)" markerEnd="url(#a)" />
+  const arrow = (x1: number, y1: number, x2: number, y2: number) => (
+    <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--grafana-page-text-secondary)" markerEnd="url(#a)" />
   );
   return (
-    <svg viewBox="0 0 860 190" role="img" aria-label="Signals flow from the cluster through collectors into Loki, then to alert rules and a contact point" className="diagram">
+    <svg viewBox="0 0 900 150" role="img" aria-label="Synthetic logs and Kubernetes audit logs flow through Alloy into Loki, then to alert rules, then to IRM and Grafana Assistant" className="diagram">
       <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--grafana-page-text-secondary)" /></marker></defs>
-      {box(10, 20, 150, 'Kubernetes audit', 'who did what')}
-      {box(10, 90, 150, 'Tetragon (eBPF)', 'what ran on the node')}
-      {box(10, 150, 150, 'Canary tokens', 'who touched a trap')}
-      {box(250, 55, 150, 'Collector', 'Alloy / Firehose')}
-      {box(490, 55, 150, 'Loki', 'labels + LogQL')}
-      {box(710, 20, 140, 'Alert rules', 'Sigma → LogQL')}
-      {box(710, 110, 140, 'Contact point', 'chat / on-call')}
-      {arrow(160, 250, 47)}{arrow(160, 250, 117)}{arrow(160, 250, 177)}
-      {arrow(400, 490, 82)}{arrow(640, 710, 47)}{arrow(780, 780, 110)}
+      {box(5, 15, 150, 'push_logs.py', 'synthetic auth events')}
+      {box(5, 80, 150, 'Kubernetes audit', 'kind + audit policy')}
+      {box(215, 80, 120, 'Alloy', 'tails audit.log')}
+      {box(395, 47, 120, 'Loki', 'LogQL')}
+      {box(575, 47, 130, 'Alert rules', 'Sigma-style')}
+      {box(765, 15, 130, 'IRM', 'page + escalate')}
+      {box(765, 80, 130, 'Assistant', 'investigate')}
+      {arrow(155, 42, 395, 70)}{arrow(155, 107, 215, 107)}{arrow(335, 107, 395, 85)}
+      {arrow(515, 74, 575, 74)}{arrow(705, 66, 765, 44)}{arrow(705, 82, 765, 107)}
     </svg>
   );
 }
 
-function Pipeline() {
-  const total = useQuery('logTotal');
-  const states = useQuery('alertStates');
-  const up = useQuery('targetsUp');
+function Frame() {
   return (
-    <section id="live">
-      <h2>Live from this stack <Tag kind="live" /></h2>
-      <p className="lead">These panels query this Grafana Cloud stack right now. They show the same kind of telemetry a detection rule would read; they are not security events.</p>
-      <div className="facts">
-        <div><b data-page-sources='["logTotal"]'><Live r={total}>{(r) => (firstNumber(r) ?? 0).toLocaleString()}</Live></b><span>log lines, 4 namespaces, last 15 min</span></div>
-        <div><b data-page-sources='["targetsUp"]'><Live r={up}>{(r) => String(firstNumber(r) ?? 0)}</Live></b><span>scrape targets up</span></div>
-        <div data-page-sources='["alertStates"]'>
-          <b><Live r={states}>{(r) => String(stateRows(r).reduce((a, [, n]) => a + n, 0))}</Live></b>
-          <span>alert state changes, last 6 h</span>
-        </div>
-      </div>
-      <div className="panel" data-page-sources='["logVolume"]'>
-        <GrafanaPanel binding="logVolume" pluginId="timeseries" title="Log lines per 5 min by namespace" height={260}
-          options={{ legend: { displayMode: 'list', placement: 'bottom' } }} />
-      </div>
-      <p className="note">Silent-pipeline rule: an alert on <code>absent_over_time</code> fires when this chart goes flat, which is the failure mode that hides every other detection.</p>
-    </section>
-  );
-}
-
-function Detection() {
-  const [tab, setTab] = useUrlState('rule', 'sigma', { description: 'Which form of the example detection rule is shown.', values: ['sigma', 'logql', 'alert', 'silence'] });
-  const t = (['sigma', 'logql', 'alert', 'silence'] as const).find((x) => x === tab) ?? 'sigma';
-  const code = { sigma: SIGMA, logql: LOGQL, alert: ALERT, silence: SILENCE }[t];
-  return (
-    <section id="layer1">
-      <h2>Layer 1: Sigma rule to LogQL to alert <Tag kind="illustrative" /></h2>
-      <p className="lead">One example, shown in the forms it takes on the way to an alert, plus the rule that watches the pipeline.</p>
-      <Tabs id="Rule form" value={t} onChange={setTab}
-        items={[['sigma', 'Sigma'], ['logql', 'LogQL'], ['alert', 'Alert rule'], ['silence', 'Pipeline silent']]} />
-      <Code code={code} label={t} />
-    </section>
-  );
-}
-
-function Runtime() {
-  const [tab, setTab] = useUrlState('tetragon', 'audit', { description: 'Which Tetragon policy variant is shown.', values: ['audit', 'override', 'sigkill'] });
-  const t = (['audit', 'override', 'sigkill'] as const).find((x) => x === tab) ?? 'audit';
-  return (
-    <section id="layer2">
-      <h2>Layer 2: Tetragon runtime events <Tag kind="illustrative" /></h2>
-      <p className="lead">Observe first, then block. Each step is a change to the same policy.</p>
-      <Tabs id="Policy mode" value={t} onChange={setTab} items={[['audit', 'Audit'], ['override', 'Override'], ['sigkill', 'Sigkill']]} />
-      <Code code={TETRAGON[t]} label={`Tetragon ${t}`} />
-    </section>
-  );
-}
-
-function Canary() {
-  return (
-    <section id="layer3">
-      <h2>Layer 3: Canary tokens <Tag kind="illustrative" /></h2>
-      <p className="lead">A canary has no legitimate user, so any hit is a high-signal event. The token service posts a webhook; Grafana alerts on it.</p>
-      <Code code={CANARY} label="canary webhook payload" />
-      <p className="note">Values use documentation addresses (203.0.113.0/24) and a placeholder id.</p>
-    </section>
-  );
-}
-
-function Rollout() {
-  return (
-    <section id="rollout">
-      <h2>Rollout in five phases</h2>
-      <ol className="phases">
-        {PHASES.map(([n, t, d]) => <li key={n}><b>{t}</b><span>{d}</span></li>)}
-      </ol>
-    </section>
-  );
-}
-
-function Compliance() {
-  return (
-    <section id="compliance">
-      <h2>SOC 2 evidence mapping <Tag kind="verify" /></h2>
-      <p className="callout">This table suggests where Grafana data can support a control. It does not make a system compliant and does not guarantee that an auditor accepts it or that a detection fires. Confirm every mapping with your auditor.</p>
+    <section id="frame">
+      <h2>Run of show, 20 minutes</h2>
       <table>
-        <thead><tr><th>Criterion</th><th>Intent</th><th>Possible evidence</th><th>Status</th></tr></thead>
-        <tbody>{SOC2.map(([a, b, c, d]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{c}</td><td>{d}</td></tr>)}</tbody>
+        <thead><tr><th>Min</th><th>Scene</th><th>What the audience sees</th><th>Message</th></tr></thead>
+        <tbody>{RUN_OF_SHOW.map((r) => <tr key={r[1]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
       </table>
     </section>
   );
 }
 
-function Checklist() {
+function Setup() {
+  const alerts = useQuery('alertStates');
+  return (
+    <section id="setup">
+      <h2>Setup, about 90 minutes the first time</h2>
+      <table>
+        <thead><tr><th>Piece</th><th>What to use</th><th>Used in</th></tr></thead>
+        <tbody>{SETUP.map((r) => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
+      </table>
+      <p className="note">All IP addresses come from the documentation range 203.0.113.0/24 and all usernames are invented. This stack has recorded{' '}
+        <b data-page-sources='["alertStates"]'><Live r={alerts} ok={(n) => n.toLocaleString()} empty="no" /></b> alert state changes in the last 6 hours.</p>
+      <Code code={ENV} label="environment variables" />
+      <Code code={SCRIPT_PUSH} label="push_logs.py" />
+    </section>
+  );
+}
+
+function Scenario1() {
+  const [tab, setTab] = useTab('s1', ['sigma', 'ruleA', 'ruleB', 'attack'] as const, 'Which part of scenario 1 is shown.');
+  const code = { sigma: S1_SIGMA, ruleA: S1_A, ruleB: S1_B, attack: S1_ATTACK }[tab];
+  const now = useQuery('failedLoginsNow');
+  return (
+    <section id="s1-brute">
+      <h2>Scenario 1: brute force on login traffic <Tag kind="synthetic" /></h2>
+      <p className="lead">Ten or more failed logins from one IP in five minutes raises a medium alert; a success from that IP raises a critical one. One failed login is noise, a count over time is a detection.</p>
+      <Tabs id="Scenario 1" value={tab} onChange={setTab}
+        items={[['sigma', '1 · Sigma'], ['ruleA', '2 · LogQL, rule A'], ['ruleB', '2 · LogQL, rule B'], ['attack', '4 · Attack script']]} />
+      <Code code={code} label={tab} />
+      {tab === 'sigma' && <p className="note"><Tag kind="unverified" /> Whether the Sigma Loki backend handles correlation rules is unconfirmed.</p>}
+      <h3>3 · Create the alert rules</h3>
+      <Steps items={[
+        'Alerting, Alert rules, New rule. Name: Brute force: failed logins per IP.',
+        'Query A on your Loki data source, instant, last 5 minutes. Add a Threshold expression B (input A, is above 9) and set it as the condition.',
+        'Folder Security detections, evaluate every 1 minute, pending period 0m.',
+        'Labels: severity=medium, team=platform-sec, source=sigma, attack=T1110.',
+        'Summary: Brute force from {{ $labels.src_ip }}. Add a runbook URL.',
+        'No Data handling: Normal. Repeat for rule B with severity=critical, the AND query, and threshold is above 0.',
+      ]} />
+      <h3>5 · While it runs <Tag kind="live" /></h3>
+      <p className="lead">Open Explore with <code>{`{job="demo-auth"} | json | src_ip="203.0.113.45"`}</code>, then the metric version. Rule A goes Pending then Firing in about two evaluation cycles; rule B follows once the success lands.</p>
+      <div className="facts">
+        <div><b data-page-sources='["failedLoginsNow"]'><Live r={now} ok={(n) => String(n)} empty="no data" /></b><span>most failed logins from one IP, last 5 min (rule fires above 9)</span></div>
+      </div>
+      <div className="panel" data-page-sources='["failedLogins"]'>
+        <GrafanaPanel binding="failedLogins" pluginId="timeseries" title="Failed logins per source IP, 5 min windows" height={240}
+          options={{ legend: { displayMode: 'list', placement: 'bottom' } }} />
+      </div>
+      <p className="note">Empty until <code>attack_bruteforce.py</code> has run against this stack in the visible time range. Nothing is substituted when there is no data.</p>
+    </section>
+  );
+}
+
+function Scenario2() {
+  const [tab, setTab] = useTab('s2', ['policy', 'alloy', 'rule', 'trigger', 'fallback'] as const, 'Which part of scenario 2 is shown.');
+  const code = { policy: S2_POLICY, alloy: S2_ALLOY, rule: S2_RULE, trigger: S2_TRIGGER, fallback: S2_FALLBACK }[tab];
+  const exec = useQuery('execEventsNow');
+  return (
+    <section id="s2-exec">
+      <h2>Scenario 2: exec into a pod <Tag kind="synthetic" /></h2>
+      <p className="lead">An interactive shell opened through the API server produces an audit event within seconds, and one alert rule catches it. Application logs never show this.</p>
+      <Tabs id="Scenario 2" value={tab} onChange={setTab}
+        items={[['policy', '1 · Audit policy'], ['alloy', '2 · Alloy'], ['rule', '3 · Rule'], ['trigger', '4 · Trigger'], ['fallback', 'Synthetic fallback']]} />
+      <Code code={code} label={tab} />
+      {tab === 'alloy' && <p className="note">Create a kind cluster whose API server uses <code>--audit-policy-file</code> and <code>--audit-log-path</code> (kubeadmConfigPatches and extraMounts). <Tag kind="unverified" /> The exact fields depend on your kind version; test the day before.</p>}
+      {tab === 'rule' && <p className="note">Threshold above 0, every 1 minute, labels severity=medium, team=platform-sec, source=sigma, attack=T1609, summary: Exec into a pod by {'{{ $labels.user_username }}'} in {'{{ $labels.objectRef_namespace }}'}.</p>}
+      {tab === 'trigger' && <p className="note">In Explore, show the raw audit line and point at <code>user.username</code>, <code>objectRef.resource</code>, <code>objectRef.subresource</code>, then the alert firing.</p>}
+      {tab === 'fallback' && <p className="note">One fabricated audit event with the same field names. The rule cannot tell the difference.</p>}
+      <div className="facts">
+        <div><b data-page-sources='["execEventsNow"]'><Live r={exec} ok={(n) => String(n)} empty="none yet" /></b><span>pod exec events in kubernetes-audit, last 15 min</span></div>
+      </div>
+    </section>
+  );
+}
+
+function Scenario3() {
+  return (
+    <section id="s3-respond">
+      <h2>Scenario 3: respond and investigate</h2>
+      <p className="lead">The critical alert pages on-call, escalates if nobody acknowledges, and Grafana Assistant answers the first investigation questions.</p>
+      <h3>Routing and escalation</h3>
+      <Steps items={[
+        'Alerting, Notification policies: add a child policy matching team = platform-sec and severity = critical, contact point = your IRM integration. Keep the default policy.',
+        'In IRM, create an escalation chain: step 1 notify yourself in Slack or push, wait 5 minutes, step 2 notify a second person by SMS or phone.',
+        'Add a Slack contact point for severity = medium so the audience sees both routes.',
+        'Send the rule B alert to the on-call schedule.',
+      ]} />
+      <h3>Run order</h3>
+      <Steps items={[
+        'Trigger scenario 1 again, or leave rule B Firing from the earlier run.',
+        'Show the page arriving on your phone or in Slack, then acknowledge it in IRM.',
+        'Open the alert and ask Grafana Assistant the prompts below, one at a time.',
+        'Pin the best answer to a new dashboard called Security investigation.',
+      ]} />
+      <table>
+        <thead><tr><th>Prompt</th><th>What you expect</th></tr></thead>
+        <tbody>{PROMPTS.map(([p, e]) => <tr key={p}><td>{p}</td><td>{e}</td></tr>)}</tbody>
+      </table>
+      <p className="callout">Assistant answers vary between runs. Run all three prompts twice the day before and keep a screenshot of a good answer. If a prompt misbehaves live, use the same LogQL in Explore and say the Assistant writes that query for you.</p>
+    </section>
+  );
+}
+
+function Guardrails() {
+  const sil = useQuery('silenceNow');
+  return (
+    <section id="guardrails">
+      <h2>Cost guardrails <Tag kind="live" /></h2>
+      <p className="lead">Detection costs log volume. You control it before collection, before storage, and in the alert itself.</p>
+      <Steps items={[
+        <>Filter at the source: the audit policy in scenario 2 logs only <code>pods/exec</code> and <code>secrets</code>.</>,
+        'Drop before storage: a loki.process stage discards noise before Loki, for example health checks.',
+        'Show the volume: the panel below, read aloud.',
+        'Alert on silence: if the pipeline stops, every detection goes blind. Create this rule first in a real rollout.',
+      ]} />
+      <Code code={G_DROP} label="Alloy drop stage" />
+      <div className="panel" data-page-sources='["volumeByJob"]'>
+        <GrafanaPanel binding="volumeByJob" pluginId="timeseries" title="Bytes logged per hour by demo stream" height={220} unit="bytes"
+          options={{ legend: { displayMode: 'list', placement: 'bottom' } }} />
+      </div>
+      <Code code={G_VOLUME} label="volume query" />
+      <Code code={G_SILENCE} label="silence rule" />
+      <p className="note">Right now the silence query returns{' '}
+        <b data-page-sources='["silenceNow"]'><Live r={sil} ok={(n) => String(n)} empty="no series (audit logs are flowing)" /></b>.
+        With No Data handling set to Normal, no series means logs are flowing. Grafana documents that a metric query with no matching lines returns no series, which evaluates as No Data.</p>
+    </section>
+  );
+}
+
+function TalkTrack() {
+  return (
+    <section id="talk">
+      <h2>Talk track and objections</h2>
+      <table>
+        <thead><tr><th>Scene</th><th>Say this</th></tr></thead>
+        <tbody>{TALK.map(([a, b]) => <tr key={a}><td>{a}</td><td>{b}</td></tr>)}</tbody>
+      </table>
+      <h3>Likely objections</h3>
+      <table>
+        <thead><tr><th>Objection</th><th>Answer</th></tr></thead>
+        <tbody>{OBJECTIONS.map(([a, b]) => <tr key={a}><td>{a}</td><td>{b}</td></tr>)}</tbody>
+      </table>
+    </section>
+  );
+}
+
+function Questions() {
   const [done, setDone] = useState<number[] | null>(null);
   useEffect(() => {
-    grafana.userStorage.getItem('checklist').then((v) => {
+    grafana.userStorage.getItem('openq').then((v) => {
       try { setDone(v ? (JSON.parse(v) as number[]) : []); } catch { setDone([]); }
     }).catch(() => setDone([]));
   }, []);
@@ -299,32 +453,22 @@ function Checklist() {
     const cur = done ?? [];
     const next = cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i];
     setDone(next);
-    grafana.userStorage.setItem('checklist', JSON.stringify(next)).catch(() => {});
+    grafana.userStorage.setItem('openq', JSON.stringify(next)).catch(() => {});
   };
   return (
-    <section id="checklist">
-      <h2>Readiness checklist</h2>
-      <p className="note">Progress is saved for you only, in Grafana user storage.</p>
+    <section id="open">
+      <h2>Open questions before the demo</h2>
+      <p className="note">Ticks are saved for you only, in Grafana user storage.</p>
       <ul className="check">
-        {CHECKLIST.map((c, i) => (
-          <li key={c}><label><input type="checkbox" disabled={done === null} checked={done?.includes(i) ?? false} onChange={() => toggle(i)} /> {c}</label></li>
+        {OPEN_QUESTIONS.map((q, i) => (
+          <li key={q}><label><input type="checkbox" disabled={done === null} checked={done?.includes(i) ?? false} onChange={() => toggle(i)} /> {q}</label></li>
         ))}
       </ul>
     </section>
   );
 }
 
-function Links() {
-  return (
-    <section id="links">
-      <h2>Verify against current docs <Tag kind="verify" /></h2>
-      <p className="lead">Product behaviour changes. Check each of these before relying on this page.</p>
-      <ul className="links">{LINKS.map(([t, u]) => <li key={u}><a href={u} target="_blank" rel="noreferrer">{t}</a></li>)}</ul>
-    </section>
-  );
-}
-
-const TOC = [['live', 'Live data'], ['layer1', 'Sigma → LogQL'], ['layer2', 'Tetragon'], ['layer3', 'Canaries'], ['rollout', 'Rollout'], ['compliance', 'SOC 2'], ['checklist', 'Checklist'], ['links', 'Links']];
+const TOC: [string, string][] = [['frame', 'Run of show'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['open', 'Open questions']];
 
 export function App() {
   return (
@@ -335,18 +479,18 @@ export function App() {
       </nav>
       <main>
         <header>
-          <h1>Threat detection with Grafana</h1>
-          <p className="lead">How cluster audit logs, runtime events and canary tokens become alerts in Grafana, with a live look at this stack's own telemetry. Rule content is illustrative and uses synthetic data.</p>
-          <Architecture />
+          <h1>Threat detection with Grafana: a 20-minute demo</h1>
+          <p className="lead">Logs land in Loki, a Sigma-style rule becomes a Grafana alert, and the alert reaches on-call and an AI investigation. Everything runs on synthetic data, so you can rehearse as often as you like. Live panels below read this stack and stay empty until the scripts have run.</p>
+          <Pipeline />
         </header>
-        <Pipeline />
-        <Detection />
-        <Runtime />
-        <Canary />
-        <Rollout />
-        <Compliance />
-        <Checklist />
-        <Links />
+        <Frame />
+        <Setup />
+        <Scenario1 />
+        <Scenario2 />
+        <Scenario3 />
+        <Guardrails />
+        <TalkTrack />
+        <Questions />
       </main>
     </div>
   );
@@ -358,36 +502,33 @@ const CSS = `
 .toc a{color:var(--grafana-page-text-secondary);text-decoration:none;padding:2px 0}
 .toc a:hover{color:var(--grafana-page-text)}
 main{min-width:0}
-section,header{margin-bottom:40px}
-h1{font-size:30px;margin:0 0 8px}
+section,header{margin-bottom:44px}
+h1{font-size:28px;margin:0 0 8px}
 h2{font-size:19px;margin:0 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.lead{color:var(--grafana-page-text-secondary);max-width:70ch;margin:0 0 16px}
+h3{font-size:15px;margin:20px 0 8px;display:flex;gap:8px;align-items:center}
+.lead{color:var(--grafana-page-text-secondary);max-width:72ch;margin:0 0 14px}
 .note{font-size:13px;color:var(--grafana-page-text-secondary);margin:8px 0}
 .muted{color:var(--grafana-page-text-disabled)}.bad{color:var(--grafana-page-error)}
 code{font-family:var(--grafana-page-font-monospace);font-size:12px}
 .tag{font-size:11px;font-weight:500;padding:1px 8px;border-radius:10px;border:1px solid var(--grafana-page-border-strong);color:var(--grafana-page-text-secondary)}
 .tag.live{color:var(--grafana-page-success);border-color:var(--grafana-page-success)}
-.tag.verify{color:var(--grafana-page-warning);border-color:var(--grafana-page-warning)}
+.tag.unverified{color:var(--grafana-page-warning);border-color:var(--grafana-page-warning)}
 .diagram{width:100%;height:auto;margin-top:8px}
-.facts{display:flex;gap:32px;margin:8px 0 16px;flex-wrap:wrap}
+.facts{display:flex;gap:32px;margin:8px 0 12px;flex-wrap:wrap}
 .facts div{display:flex;flex-direction:column}
-.facts b{font-size:26px;font-weight:600}.facts span{font-size:12px;color:var(--grafana-page-text-secondary)}
-.panel{border:1px solid var(--grafana-page-border);border-radius:var(--grafana-page-radius);overflow:hidden}
-.states{list-style:none;padding:0;display:flex;gap:24px;flex-wrap:wrap;margin:12px 0 0;font-size:13px}
-.states li{display:flex;gap:8px}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--grafana-page-border);margin-bottom:0}
+.facts b{font-size:24px;font-weight:600}.facts span{font-size:12px;color:var(--grafana-page-text-secondary)}
+.panel{border:1px solid var(--grafana-page-border);border-radius:var(--grafana-page-radius);overflow:hidden;margin:8px 0}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--grafana-page-border);flex-wrap:wrap}
 .tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--grafana-page-text-secondary);padding:8px 12px;cursor:pointer;font:inherit;font-size:13px}
 .tabs button.on{color:var(--grafana-page-text);border-bottom-color:var(--grafana-page-primary)}
-.code{position:relative;background:var(--grafana-page-surface-secondary);border-radius:var(--grafana-page-radius)}
+.code{position:relative;background:var(--grafana-page-surface-secondary);border-radius:var(--grafana-page-radius);margin:8px 0}
 .code pre{margin:0;padding:16px;overflow:auto;font-family:var(--grafana-page-font-monospace);font-size:12.5px;line-height:1.5}
 .copy{position:absolute;top:8px;right:8px;font:inherit;font-size:12px;padding:3px 10px;border-radius:4px;border:1px solid var(--grafana-page-border-strong);background:var(--grafana-page-surface);color:var(--grafana-page-text);cursor:pointer}
-.phases{padding-left:20px;display:flex;flex-direction:column;gap:10px}
-.phases li span{display:block;color:var(--grafana-page-text-secondary);font-size:14px}
-.callout{padding:12px 16px;background:var(--grafana-page-surface-secondary);border-radius:var(--grafana-page-radius);margin:0 0 12px;font-size:14px}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:8px;border-bottom:1px solid var(--grafana-page-border)}
+.steps{padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;margin:8px 0}
+.callout{padding:12px 16px;background:var(--grafana-page-surface-secondary);border-radius:var(--grafana-page-radius);margin:12px 0;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--grafana-page-border);vertical-align:top}
 th{font-weight:500;color:var(--grafana-page-text-secondary)}
-.check,.links{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px}
-a{color:var(--grafana-page-link)}
+.check{list-style:none;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px}
 @media(max-width:760px){.shell{grid-template-columns:1fr}.toc{position:static;flex-direction:row;flex-wrap:wrap}}
 `;

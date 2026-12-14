@@ -1,31 +1,50 @@
 {
-  "logVolume": {
-    "title": "Log lines per 5 minutes by Kubernetes namespace (the telemetry a detection rule would read)",
+  "failedLogins": {
+    "title": "Failed logins per source IP in 5-minute windows (synthetic demo-auth stream)",
     "datasourceUid": "grafanacloud-logs",
     "query": {
-      "expr": "sum by (namespace) (count_over_time({namespace=~\"support-bot|argocd|monitoring|llm-eval\"}[5m]))",
+      "expr": "sum by (src_ip) (count_over_time({job=\"demo-auth\"} | json | event=\"login_failed\" [5m]))",
       "queryType": "range"
     }
   },
-  "logTotal": {
-    "title": "Log lines ingested from the four demo namespaces in the last 15 minutes",
+  "failedLoginsNow": {
+    "title": "Highest failed-login count from one IP in the last 5 minutes (synthetic demo-auth stream)",
     "datasourceUid": "grafanacloud-logs",
     "query": {
-      "expr": "sum(count_over_time({namespace=~\"support-bot|argocd|monitoring|llm-eval\"}[15m]))",
+      "expr": "max(sum by (src_ip) (count_over_time({job=\"demo-auth\"} | json | event=\"login_failed\" [5m])))",
+      "queryType": "instant"
+    }
+  },
+  "execEventsNow": {
+    "title": "Pod exec audit events in the last 15 minutes (synthetic kubernetes-audit stream)",
+    "datasourceUid": "grafanacloud-logs",
+    "query": {
+      "expr": "sum(count_over_time({job=\"kubernetes-audit\"} | json | verb=~\"create|get\" | objectRef_resource=\"pods\" | objectRef_subresource=\"exec\" [15m]))",
+      "queryType": "instant"
+    }
+  },
+  "volumeByJob": {
+    "title": "Bytes logged per hour by demo stream (demo-auth and kubernetes-audit)",
+    "datasourceUid": "grafanacloud-logs",
+    "query": {
+      "expr": "sum by (job) (bytes_over_time({job=~\"demo-auth|kubernetes-audit\"}[1h]))",
+      "queryType": "range"
+    }
+  },
+  "silenceNow": {
+    "title": "Pipeline-silence check: 1 means no kubernetes-audit logs arrived in 15 minutes",
+    "datasourceUid": "grafanacloud-logs",
+    "query": {
+      "expr": "absent_over_time({job=\"kubernetes-audit\"}[15m])",
       "queryType": "instant"
     }
   },
   "alertStates": {
-    "title": "Alert rule state transitions recorded in the last 6 hours, by resulting state",
+    "title": "Alert rule state transitions recorded in the last 6 hours",
     "datasourceUid": "grafanacloud-alert-state-history",
     "query": {
-      "expr": "sum by (current) (count_over_time({from=\"state-history\"} | json | ruleTitle=~\".+\" [6h]))",
+      "expr": "sum(count_over_time({from=\"state-history\"} | json | ruleTitle=~\".+\" [6h]))",
       "queryType": "instant"
     }
-  },
-  "targetsUp": {
-    "title": "Scrape targets currently reporting up in the Prometheus data source",
-    "datasourceUid": "grafanacloud-prom",
-    "query": { "expr": "count(up == 1)", "instant": true, "format": "table" }
   }
 }
