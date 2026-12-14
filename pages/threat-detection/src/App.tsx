@@ -468,29 +468,173 @@ function Questions() {
   );
 }
 
-const TOC: [string, string][] = [['frame', 'Run of show'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['open', 'Open questions']];
+/* ---------- client view: visuals ---------- */
+
+const STOPS: { id: string; label: string; sub: string; scene: string; text: string }[] = [
+  { id: 'sources', label: 'Sources', sub: 'logins, audit', scene: 'Scenarios 1 and 2', text: 'Application login events and Kubernetes audit events. In the demo both are synthetic, so nothing real is exposed and the run can be repeated.' },
+  { id: 'alloy', label: 'Alloy', sub: 'collect + trim', scene: 'Scenario 2, guardrails', text: 'Tails the audit file and drops noise before it is stored. This is the first of three places where you control log volume.' },
+  { id: 'loki', label: 'Loki', sub: 'one query language', scene: 'All scenarios', text: 'Every signal lands in one place and is queried with LogQL, so a rule written for logins works the same way for audit events.' },
+  { id: 'rules', label: 'Alert rules', sub: 'Sigma idea, LogQL runs', scene: 'Scenarios 1 and 2', text: 'A Sigma-style description becomes a Grafana alert rule. A count over time is a detection; a second rule catches a success after the burst.' },
+  { id: 'irm', label: 'IRM', sub: 'page + escalate', scene: 'Scenario 3', text: 'The critical alert pages the on-call person and escalates if nobody acknowledges it. Medium alerts go to a chat channel.' },
+  { id: 'assistant', label: 'Assistant', sub: 'first answers', scene: 'Scenario 3', text: 'Grafana Assistant answers the first investigation questions and the result is pinned to a dashboard. It investigates; it does not block anything.' },
+];
+
+function StoryMap() {
+  const [stop, setStop] = useTab('stop', ['sources', 'alloy', 'loki', 'rules', 'irm', 'assistant'] as const, 'Which stop of the signal path is highlighted.');
+  const cur = STOPS.find((s) => s.id === stop) ?? STOPS[0];
+  const W = 900, step = W / STOPS.length;
+  return (
+    <section id="map">
+      <h2>One signal path, from log line to answer</h2>
+      <p className="lead">Select a stop to see what it does in the demo.</p>
+      <svg viewBox={`0 0 ${W} 120`} className="diagram" role="group" aria-label="Signal path">
+        <line x1={step / 2} y1="50" x2={W - step / 2} y2="50" stroke="var(--grafana-page-border-strong)" strokeWidth="2" />
+        {STOPS.map((s, i) => {
+          const x = step / 2 + i * step, on = s.id === stop;
+          return (
+            <g key={s.id} role="button" tabIndex={0} aria-label={s.label} aria-pressed={on} style={{ cursor: 'pointer' }}
+              onClick={() => setStop(s.id as typeof stop)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStop(s.id as typeof stop); }}>
+              <circle cx={x} cy="50" r={on ? 18 : 12} fill={on ? 'var(--grafana-page-primary)' : 'var(--grafana-page-surface)'} stroke="var(--grafana-page-primary)" strokeWidth="2" />
+              <text x={x} y="92" textAnchor="middle" fontSize="14" fontWeight={on ? 700 : 500} fill="var(--grafana-page-text)">{s.label}</text>
+              <text x={x} y="110" textAnchor="middle" fontSize="11" fill="var(--grafana-page-text-secondary)">{s.sub}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="detail" aria-live="polite"><b>{cur.label}</b> <span className="muted">· {cur.scene}</span><br />{cur.text}</p>
+    </section>
+  );
+}
+
+const TACTICS: [string, string | null, string | null][] = [
+  ['Initial access', null, null], ['Execution', 'T1609', 's2-exec'], ['Persistence', null, null], ['Privilege escalation', null, null],
+  ['Defense evasion', null, null], ['Credential access', 'T1110', 's1-brute'], ['Discovery', null, null], ['Lateral movement', null, null],
+  ['Collection', null, null], ['Exfiltration', null, null], ['Impact', null, null],
+];
+
+function Coverage() {
+  return (
+    <section id="coverage">
+      <h2>What this demo covers on the ATT&amp;CK map</h2>
+      <p className="lead">Two techniques, shown end to end. This is the scope of the demo, not a statement about detection coverage in general.</p>
+      <div className="tactics" role="list">
+        {TACTICS.map(([name, tech, target]) => (
+          tech ? (
+            <button key={name} role="listitem" className="tactic on" onClick={() => document.getElementById(target!)?.scrollIntoView({ behavior: 'smooth' })}>
+              <span>{name}</span><b>{tech}</b>
+            </button>
+          ) : (
+            <div key={name} role="listitem" className="tactic"><span>{name}</span><b>not in demo</b></div>
+          )
+        ))}
+      </div>
+      <p className="note">T1110 Brute force (scenario 1) and T1609 Container administration command (scenario 2). Each rule you add later lights up another cell.</p>
+    </section>
+  );
+}
+
+function Replay() {
+  const [n, setN] = useState(16);
+  const [run, setRun] = useState(false);
+  useEffect(() => {
+    if (!run) return;
+    setN(0);
+    let i = 0;
+    const t = setInterval(() => { i += 1; setN(i); if (i >= 16) { clearInterval(t); setRun(false); } }, 250);
+    return () => clearInterval(t);
+  }, [run]);
+  const fails = Math.min(n, 15), success = n >= 16;
+  const bw = 40, H = 150, unit = 9;
+  return (
+    <section id="replay">
+      <h2>Brute force, replayed <Tag kind="synthetic" /></h2>
+      <p className="lead">The attack script sends 15 failed logins from 203.0.113.45 and then one success. Rule A fires when the count passes 9; rule B fires when a success follows.</p>
+      <svg viewBox="0 0 900 190" className="diagram" role="img" aria-label={`Replay of the synthetic attack: ${fails} failed logins${success ? ' then a success' : ''}`}>
+        <line x1="40" y1={H - 10 * unit} x2="880" y2={H - 10 * unit} stroke="var(--grafana-page-warning)" strokeDasharray="5 4" />
+        <text x="44" y={H - 10 * unit - 6} fontSize="11" fill="var(--grafana-page-warning)">alert threshold: more than 9 in 5 minutes</text>
+        {Array.from({ length: 15 }, (_, i) => {
+          const h = (i + 1) * unit * (i < fails ? 1 : 0);
+          const over = i + 1 > 9;
+          return <rect key={i} x={50 + i * 46} y={H - h} width={bw} height={h} rx="3" fill={over ? 'var(--grafana-page-error)' : 'var(--grafana-page-text-secondary)'} opacity={i < fails ? 1 : 0} />;
+        })}
+        <line x1="40" y1={H} x2="880" y2={H} stroke="var(--grafana-page-border-strong)" />
+        <text x="50" y={H + 18} fontSize="11" fill="var(--grafana-page-text-secondary)">cumulative failed logins, one every 2 seconds</text>
+        {success && <g><circle cx="800" cy="60" r="16" fill="var(--grafana-page-error)" /><text x="800" y="65" textAnchor="middle" fontSize="14" fill="var(--grafana-page-primary-text)">✓</text>
+          <text x="800" y="95" textAnchor="middle" fontSize="12" fill="var(--grafana-page-text)">login succeeds</text><text x="800" y="111" textAnchor="middle" fontSize="12" fill="var(--grafana-page-error)">rule B: critical</text></g>}
+        {fails > 9 && <text x={50 + 9 * 46} y="16" fontSize="12" fill="var(--grafana-page-error)">rule A: medium</text>}
+      </svg>
+      <button className="copy static" onClick={() => setRun(true)} disabled={run}>{run ? 'Replaying…' : 'Replay'}</button>
+      <p className="note">Illustrative animation of the script's pattern, not a recording and not a live query. The live panel in the presenter view reads real data once the script has run.</p>
+    </section>
+  );
+}
+
+function ClientHero() {
+  return (
+    <section id="steps3">
+      <h2>Three detections, one pipeline</h2>
+      <ol className="three">
+        <li><b>A burst of failed logins</b><span>One failed login is noise. Fifteen from one IP is a pattern, and a success after it means possible compromise.</span></li>
+        <li><b>A shell opened in a pod</b><span>Application logs cannot show it. The Kubernetes audit log can, within seconds.</span></li>
+        <li><b>Respond with an answer in hand</b><span>The page reaches on-call, and the first investigation questions are already answered.</span></li>
+      </ol>
+    </section>
+  );
+}
+
+function Limits() {
+  return (
+    <section id="limits">
+      <h2>What this is not</h2>
+      <table>
+        <tbody>{OBJECTIONS.map(([a, b]) => <tr key={a}><td>{a}</td><td>{b}</td></tr>)}</tbody>
+      </table>
+    </section>
+  );
+}
+
+const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['map', 'Signal path'], ['coverage', 'ATT&CK scope'], ['replay', 'Replay'], ['guardrails', 'Cost guardrails'], ['limits', 'What this is not']];
+const TOC_PRESENTER: [string, string][] = [['frame', 'Run of show'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['open', 'Open questions']];
 
 export function App() {
+  const [view, setView] = useTab('view', ['client', 'presenter'] as const, 'Client view for the audience, or presenter view with setup, scripts and talk track.');
+  const toc = view === 'client' ? TOC_CLIENT : TOC_PRESENTER;
   return (
     <div className="shell">
       <style>{CSS}</style>
       <nav className="toc" aria-label="Sections">
-        {TOC.map(([id, l]) => <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }}>{l}</a>)}
+        <div className="switch" role="tablist" aria-label="View">
+          {(['client', 'presenter'] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{v === 'client' ? 'Client' : 'Presenter'}</button>)}
+        </div>
+        {toc.map(([id, l]) => <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }}>{l}</a>)}
       </nav>
       <main>
         <header>
-          <h1>Threat detection with Grafana: a 20-minute demo</h1>
-          <p className="lead">Logs land in Loki, a Sigma-style rule becomes a Grafana alert, and the alert reaches on-call and an AI investigation. Everything runs on synthetic data, so you can rehearse as often as you like. Live panels below read this stack and stay empty until the scripts have run.</p>
-          <Pipeline />
+          <h1>From a log line to an answer: threat detection with Grafana</h1>
+          <p className="lead">Logs land in Loki, a Sigma-style rule becomes a Grafana alert, and the alert reaches on-call and an AI investigation. The demo runs on synthetic data, so it can be repeated as often as needed.</p>
+          {view === 'presenter' && <Pipeline />}
         </header>
-        <Frame />
-        <Setup />
-        <Scenario1 />
-        <Scenario2 />
-        <Scenario3 />
-        <Guardrails />
-        <TalkTrack />
-        <Questions />
+        {view === 'client' ? (
+          <>
+            <ClientHero />
+            <StoryMap />
+            <Coverage />
+            <Replay />
+            <Guardrails />
+            <Limits />
+          </>
+        ) : (
+          <>
+            <Frame />
+            <Setup />
+            <Scenario1 />
+            <Scenario2 />
+            <Scenario3 />
+            <Guardrails />
+            <TalkTrack />
+            <Questions />
+          </>
+        )}
       </main>
     </div>
   );
@@ -530,5 +674,19 @@ table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 th,td{text-align:left;padding:8px;border-bottom:1px solid var(--grafana-page-border);vertical-align:top}
 th{font-weight:500;color:var(--grafana-page-text-secondary)}
 .check{list-style:none;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.switch{display:flex;gap:4px;margin-bottom:12px}
+.switch button{flex:1;font:inherit;font-size:12px;padding:4px;border:1px solid var(--grafana-page-border-strong);background:none;color:var(--grafana-page-text-secondary);border-radius:4px;cursor:pointer}
+.switch button.on{background:var(--grafana-page-primary);color:var(--grafana-page-primary-text);border-color:var(--grafana-page-primary)}
+.detail{margin:8px 0;max-width:72ch;font-size:15px;min-height:4.5em}
+.tactics{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.tactic{font:inherit;text-align:left;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px dashed var(--grafana-page-border);border-radius:var(--grafana-page-radius);background:none;color:var(--grafana-page-text-disabled);font-size:12px}
+.tactic b{font-size:11px;font-weight:500}
+.tactic.on{border:1px solid var(--grafana-page-primary);background:var(--grafana-page-surface-secondary);color:var(--grafana-page-text);cursor:pointer}
+.tactic.on b{font-size:14px;color:var(--grafana-page-link)}
+.copy.static{position:static;margin-top:6px}
+.three{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px;counter-reset:n}
+.three li{counter-increment:n}
+.three li::before{content:counter(n);display:block;font-size:34px;font-weight:600;color:var(--grafana-page-link);line-height:1}
+.three b{display:block;margin:6px 0 4px}.three span{font-size:14px;color:var(--grafana-page-text-secondary)}
 @media(max-width:760px){.shell{grid-template-columns:1fr}.toc{position:static;flex-direction:row;flex-wrap:wrap}}
 `;
