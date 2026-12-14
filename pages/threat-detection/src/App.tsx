@@ -241,8 +241,8 @@ function Tabs<T extends string>({ id, items, value, onChange }: { id: string; it
   );
 }
 
-function Tag({ kind }: { kind: 'live' | 'synthetic' | 'unverified' }) {
-  const text = kind === 'live' ? 'Live query' : kind === 'synthetic' ? 'Synthetic data' : 'Unverified';
+function Tag({ kind }: { kind: 'live' | 'synthetic' | 'unverified' | 'verified' }) {
+  const text = kind === 'live' ? 'Live query' : kind === 'synthetic' ? 'Synthetic data' : kind === 'verified' ? 'Measured' : 'Unverified';
   return <span className={`tag ${kind}`}>{text}</span>;
 }
 
@@ -716,8 +716,76 @@ function NextRules() {
   );
 }
 
-const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['story', 'Incident in the cluster'], ['anatomy', 'Audit event'], ['map', 'Signal path'], ['coverage', 'ATT&CK scope'], ['replay', 'Replay'], ['next', 'Next rules'], ['guardrails', 'Cost guardrails'], ['limits', 'What this is not']];
-const TOC_PRESENTER: [string, string][] = [['frame', 'Run of show'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['open', 'Open questions']];
+/* ---------- solutions-engineer layer ---------- */
+
+const PROOF: [string, string][] = [
+  ['Three detections on your real audit and login logs', 'Same rules as the demo, pointed at a non-production cluster first.'],
+  ['A false-positive review', 'After two weeks we read every alert together and decide what to allow-list or retire.'],
+  ['Log volume measured before and after the allow-list policy', 'Numbers from your cluster, not ours, so the cost conversation uses facts.'],
+  ['On-call routing tested end to end', 'A critical alert pages the right person, escalates, and a medium alert reaches chat.'],
+  ['Rules kept in Git', 'Changes go through pull requests and deploy from CI, so someone other than the author reviews them.'],
+];
+
+function Prove() {
+  return (
+    <section id="prove">
+      <h2>What we would prove together</h2>
+      <p className="lead">A short proof of value on your own cluster. We agree the success targets with you at the start rather than promising them here.</p>
+      <ol className="proof">{PROOF.map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ol>
+    </section>
+  );
+}
+
+function Measured() {
+  return (
+    <section id="measured">
+      <h2>Why the audit policy matters: a measurement <Tag kind="verified" /></h2>
+      <p className="lead">On our own sandbox EKS cluster, with every control-plane log type switched on, the Kubernetes audit stream was 97% of roughly 2.4 GB of control-plane logs per day. The authenticator log, which says who connected, was about 10 MB.</p>
+      <p className="note">Measured on our sandbox, not on your cluster. It shows why the demo logs only <code>pods/exec</code> and <code>secrets</code> instead of everything: the volume is in the audit stream, and the allow-list is what keeps it affordable. We have not measured the reduction yet; that is one of the proof points above.</p>
+    </section>
+  );
+}
+
+const DISCOVERY: [string, string[]][] = [
+  ['Environment', ['Managed Kubernetes (EKS, AKS, GKE) or self-managed? Which regions and how many clusters?', 'Is control-plane audit logging on today, and where does it go?', 'What do you already use for detection or posture scanning? We complement it, we do not replace it.']],
+  ['People and process', ['Who is on call for a security alert, and who for an application alert?', 'Which scenario worries you most: credential attacks, access to the cluster, or access to secrets?', 'Do rules need review by a second person before they go live?']],
+  ['Compliance and budget', ['Is there an audit (for example SOC 2) that needs alert evidence kept for a period?', 'What is the current log volume and budget, and who owns it?', 'Do you want an agent to act on an alert, or only to help investigate?']],
+];
+
+function Discovery() {
+  return (
+    <section id="discovery">
+      <h2>Discovery questions</h2>
+      <p className="lead">Ask these before the demo, or in the first ten minutes. The answers decide which scenario gets the time and which become one slide.</p>
+      {DISCOVERY.map(([g, qs]) => (
+        <div key={g}><h3>{g}</h3><ul className="qs">{qs.map((q) => <li key={q}>{q}</li>)}</ul></div>
+      ))}
+    </section>
+  );
+}
+
+const PREP: [string, string][] = [
+  ['The day before', 'Run the whole demo once from a clean shell. Run the three Assistant prompts twice and save a screenshot of a good answer. Check which IRM channels the plan includes.'],
+  ['30 minutes before', 'Start warm_baseline.py so the panels are live. Open Explore, the alert list, IRM and the Security investigation dashboard in separate tabs.'],
+  ['5 minutes before', 'Every demo rule shows Normal. Notifications are on your phone. The token is in environment variables only, and no terminal shows it.'],
+  ['If something fails', 'Cluster not cooperating: push the fake exec event. Assistant off: run the same LogQL in Explore and say the Assistant writes it. No network: show the replay in the client view.'],
+  ['Afterwards', 'Stop the baseline, revoke the logs:write token, clear the demo alert states, and send the rule files and the proof-of-value plan.'],
+];
+
+function Prep() {
+  return (
+    <section id="prep">
+      <h2>Demo day timeline</h2>
+      <table>
+        <tbody>{PREP.map(([a, b]) => <tr key={a}><td><b>{a}</b></td><td>{b}</td></tr>)}</tbody>
+      </table>
+      <p className="note">The scripts for this are in <code>demo/threat-detection</code> in the repository. They have not yet been run end to end against a live stack.</p>
+    </section>
+  );
+}
+
+const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['story', 'Incident in the cluster'], ['anatomy', 'Audit event'], ['map', 'Signal path'], ['coverage', 'ATT&CK scope'], ['replay', 'Replay'], ['next', 'Next rules'], ['guardrails', 'Cost guardrails'], ['measured', 'Measured volume'], ['prove', 'Proof of value'], ['limits', 'What this is not']];
+const TOC_PRESENTER: [string, string][] = [['frame', 'Run of show'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['discovery', 'Discovery'], ['prep', 'Demo day'], ['open', 'Open questions']];
 
 export function App() {
   const [view, setView] = useTab('view', ['client', 'presenter'] as const, 'Client view for the audience, or presenter view with setup, scripts and talk track.');
@@ -747,6 +815,8 @@ export function App() {
             <Replay />
             <NextRules />
             <Guardrails />
+            <Measured />
+            <Prove />
             <Limits />
           </>
         ) : (
@@ -758,6 +828,8 @@ export function App() {
             <Scenario3 />
             <Guardrails />
             <TalkTrack />
+            <Discovery />
+            <Prep />
             <Questions />
           </>
         )}
@@ -834,5 +906,9 @@ th{font-weight:500;color:var(--grafana-page-text-secondary)}
 .next li{display:grid;grid-template-columns:260px 1fr;gap:16px;font-size:14px}
 .next span{color:var(--grafana-page-text-secondary)}
 @media(max-width:760px){.anat,.next li{grid-template-columns:1fr}}
+.tag.verified{color:var(--grafana-page-success);border-color:var(--grafana-page-success)}
+.proof{padding-left:20px;display:flex;flex-direction:column;gap:10px}
+.proof span{display:block;font-size:14px;color:var(--grafana-page-text-secondary)}
+.qs{display:flex;flex-direction:column;gap:6px;font-size:14px;padding-left:20px;margin:0 0 8px}
 @media(max-width:760px){.shell{grid-template-columns:1fr}.toc{position:static;flex-direction:row;flex-wrap:wrap}}
 `;
