@@ -1,0 +1,295 @@
+{
+  "uid": "llm-eval-security-investigation",
+  "title": "Security investigation",
+  "tags": [
+    "security",
+    "demo",
+    "synthetic"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "description": "Centerpiece of the threat-detection demo. Synthetic data only; IPs come from 203.0.113.0/24.",
+  "templating": {
+    "list": [
+      {
+        "name": "attacker",
+        "label": "Attacker IP",
+        "type": "textbox",
+        "query": "203.0.113.45",
+        "current": {
+          "text": "203.0.113.45",
+          "value": "203.0.113.45"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "203.0.113.45",
+            "value": "203.0.113.45"
+          }
+        ]
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "name": "Detection rules firing",
+        "datasource": {
+          "type": "loki",
+          "uid": "grafanacloud-alert-state-history"
+        },
+        "enable": true,
+        "iconColor": "red",
+        "target": {
+          "refId": "Anno",
+          "expr": "{from=\"state-history\"} | json | ruleTitle=~\"Brute force.*|Exec into.*\" | current=~\"Pending.*|Alerting.*\"",
+          "queryType": "range"
+        },
+        "titleFormat": "{{ruleTitle}}",
+        "textFormat": "{{previous}} -> {{current}}"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "The story",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**The story.** Mallory works from **203.0.113.45** (synthetic). **1. Guess:** 15 wrong passwords in 30 seconds, then one that works. **2. Reach:** with a valid session she opens a shell in the `reports` pod; only the Kubernetes audit log sees it. **3. Respond:** the page reaches on-call and Assistant has the answers before anyone opens a dashboard."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Failed logins per source IP (5 min window)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 16,
+        "h": 9
+      },
+      "description": "Rule A fires above 9. The red line marks the threshold. Annotations mark when the brute-force and exec rules go Pending or Alerting.",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (src_ip) (count_over_time({job=\"demo-auth\"} | json | event=\"login_failed\" [5m]))",
+          "queryType": "range",
+          "legendFormat": "{{src_ip}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Top source IPs by failed logins",
+      "type": "table",
+      "gridPos": {
+        "x": 16,
+        "y": 3,
+        "w": 8,
+        "h": 9
+      },
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, sum by (src_ip) (count_over_time({job=\"demo-auth\"} | json | event=\"login_failed\" [$__range])))",
+          "queryType": "instant",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Live log: everything from the attacker",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 16,
+        "h": 9
+      },
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=\"demo-auth\"} | json | src_ip=\"$attacker\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 5,
+      "title": "Alert rules right now",
+      "type": "alertlist",
+      "gridPos": {
+        "x": 16,
+        "y": 12,
+        "w": 8,
+        "h": 9
+      },
+      "options": {
+        "viewMode": "list",
+        "groupMode": "default",
+        "maxItems": 10,
+        "sortOrder": 1,
+        "dashboardAlerts": false,
+        "alertName": "",
+        "showInstances": true,
+        "stateFilter": {
+          "firing": true,
+          "pending": true,
+          "noData": false,
+          "normal": true,
+          "error": true,
+          "recovering": true
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Rule state history: Pending, then Alerting",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 16,
+        "h": 8
+      },
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-alert-state-history"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{from=\"state-history\"} | json | ruleTitle=~\"Brute force.*|Exec into.*\" | line_format \"{{.ruleTitle}}: {{.previous}} -> {{.current}}\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Exec into a pod: audit events",
+      "type": "logs",
+      "gridPos": {
+        "x": 16,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=\"kubernetes-audit\"} | json | verb=~\"create|get\" | objectRef_resource=\"pods\" | objectRef_subresource=\"exec\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

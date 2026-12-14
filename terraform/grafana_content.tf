@@ -12,8 +12,9 @@ module "dashboards" {
   folder_uid     = module.naming.names.folder
   datasource_uid = var.prometheus_datasource_uid
   dashboard_files = {
-    "llm-eval"          = "${path.module}/../grafana/llm-eval-dashboard.json"
-    "llm-eval-fairness" = "${path.module}/../grafana/llm-eval-fairness-dashboard.json"
+    "llm-eval"               = "${path.module}/../grafana/llm-eval-dashboard.json"
+    "llm-eval-fairness"      = "${path.module}/../grafana/llm-eval-fairness-dashboard.json"
+    "security-investigation" = "${path.module}/../grafana/security-investigation-dashboard.json"
   }
 }
 

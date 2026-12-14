@@ -574,9 +574,9 @@ function ClientHero() {
     <section id="steps3">
       <h2>Three detections, one pipeline</h2>
       <ol className="three">
-        <li><b>A burst of failed logins</b><span>One failed login is noise. Fifteen from one IP is a pattern, and a success after it means possible compromise.</span></li>
-        <li><b>A shell opened in a pod</b><span>Application logs cannot show it. The Kubernetes audit log can, within seconds.</span></li>
-        <li><b>Respond with an answer in hand</b><span>The page reaches on-call, and the first investigation questions are already answered.</span></li>
+        <li><b>Mallory guesses her way in</b><span>She tries 15 passwords from 203.0.113.45. One failure is noise; fifteen is a pattern, and the success after it is the one to page for.</span></li>
+        <li><b>She opens a shell in a pod</b><span>Application logs cannot show it. The Kubernetes audit log can, within seconds.</span></li>
+        <li><b>On-call starts with answers</b><span>The page reaches the engineer, and the first investigation questions are already answered.</span></li>
       </ol>
     </section>
   );
@@ -784,7 +784,42 @@ function Prep() {
   );
 }
 
-const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['story', 'Incident in the cluster'], ['anatomy', 'Audit event'], ['map', 'Signal path'], ['coverage', 'ATT&CK scope'], ['replay', 'Replay'], ['next', 'Next rules'], ['guardrails', 'Cost guardrails'], ['measured', 'Measured volume'], ['prove', 'Proof of value'], ['limits', 'What this is not']];
+function AttackTimeline() {
+  // Seconds from the first failed login. Failures are 2 s apart, so the 10th is at 18 s and the success at about 30 s.
+  // Rules evaluate every minute with no pending period, so an alert fires within one evaluation (up to 60 s) of its condition.
+  const x = (s: number) => 90 + (s / 100) * 780;
+  const marks: [number, string, string, boolean][] = [
+    [0, 'First failed login', '203.0.113.45', false],
+    [18, 'Threshold crossed', '10th failure in 5 min', true],
+    [30, 'Login succeeds', 'same IP', false],
+  ];
+  return (
+    <section id="timeline">
+      <h2>Scenario 1 on a timeline <Tag kind="synthetic" /></h2>
+      <p className="lead">Mallory, working from 203.0.113.45, fails 15 times in 30 seconds and then gets in. The detections follow within one evaluation cycle.</p>
+      <svg viewBox="0 0 900 230" className="diagram" role="img" aria-label="Timeline: first failure at 0 seconds, threshold crossed at 18 seconds, success at 30 seconds, alerts fire within one minute of each condition, then the page">
+        <line x1={x(0)} y1="110" x2={x(100)} y2="110" stroke="var(--grafana-page-border-strong)" strokeWidth="2" />
+        {[0, 20, 40, 60, 80, 100].map((s) => (
+          <g key={s}><line x1={x(s)} y1="105" x2={x(s)} y2="115" stroke="var(--grafana-page-border-strong)" /><text x={x(s)} y="132" textAnchor="middle" className="t2">{s} s</text></g>
+        ))}
+        {marks.map(([s, t, sub, hot], i) => (
+          <g key={t}>
+            <circle cx={x(s)} cy="110" r="7" fill={hot ? 'var(--grafana-page-error)' : 'var(--grafana-page-primary)'} />
+            <text x={x(s)} y={i % 2 ? 70 : 52} textAnchor="middle" className="t1">{t}</text>
+            <text x={x(s)} y={i % 2 ? 86 : 68} textAnchor="middle" className="t2">{sub}</text>
+          </g>
+        ))}
+        <rect x={x(18)} y="150" width={x(78) - x(18)} height="14" rx="4" fill="var(--grafana-page-warning)" opacity="0.45" />
+        <text x={x(18)} y="182" className="t2">Rule A (medium): fires at the next evaluation, within about a minute</text>
+        <rect x={x(30)} y="192" width={x(90) - x(30)} height="14" rx="4" fill="var(--grafana-page-error)" opacity="0.45" />
+        <text x={x(30)} y="224" className="t2">Rule B (critical): the success joins the burst, then IRM pages on-call</text>
+      </svg>
+      <p className="note">Timings follow the demo script (one failure every 2 seconds, rules evaluated every minute, pending period 0). They describe the demo configuration, not a guaranteed detection time.</p>
+    </section>
+  );
+}
+
+const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['story', 'Incident in the cluster'], ['anatomy', 'Audit event'], ['map', 'Signal path'], ['coverage', 'ATT&CK scope'], ['replay', 'Replay'], ['timeline', 'Timeline'], ['next', 'Next rules'], ['guardrails', 'Cost guardrails'], ['measured', 'Measured volume'], ['prove', 'Proof of value'], ['limits', 'What this is not']];
 const TOC_PRESENTER: [string, string][] = [['frame', 'Run of show'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['discovery', 'Discovery'], ['prep', 'Demo day'], ['open', 'Open questions']];
 
 export function App() {
@@ -813,6 +848,7 @@ export function App() {
             <StoryMap />
             <Coverage />
             <Replay />
+            <AttackTimeline />
             <NextRules />
             <Guardrails />
             <Measured />
