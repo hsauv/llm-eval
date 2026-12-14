@@ -593,7 +593,130 @@ function Limits() {
   );
 }
 
-const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['map', 'Signal path'], ['coverage', 'ATT&CK scope'], ['replay', 'Replay'], ['guardrails', 'Cost guardrails'], ['limits', 'What this is not']];
+/* ---------- client view: Kubernetes story ---------- */
+
+type Step = { title: string; text: string; nodes: string[]; edges: string[] };
+
+const STORY: Step[] = [
+  { title: 'A quiet cluster', text: 'Three workloads run in their own namespaces behind one ingress: the customer web tier, data ingest, and reporting. Names are illustrative. Logs and audit events flow to Loki all day; nobody is looking.', nodes: [], edges: [] },
+  { title: '15 failed logins from one address', text: 'A single IP hammers the web login. One failure is noise; the rule counts failures per source IP over five minutes and, above nine, raises a medium alert.', nodes: ['attacker', 'ingress', 'web'], edges: ['e1', 'e2'] },
+  { title: 'Then a success from the same address', text: 'The next login works. A second rule joins the burst with the success, so this one is critical: possible account compromise, and the one worth paging for.', nodes: ['attacker', 'ingress', 'web', 'alerts'], edges: ['e1', 'e2', 'e7'] },
+  { title: 'Someone opens a shell in a pod', text: 'With access gained, the next move is kubectl exec into a reporting pod. The application sees nothing unusual; the Kubernetes API server records who, what and where.', nodes: ['kubectl', 'api', 'reports'], edges: ['e3', 'e4'] },
+  { title: 'The audit event travels to Loki', text: 'Alloy tails the audit log and ships it. Only pods/exec and secrets are logged, so the volume stays small. One query language now covers both the logins and the audit event.', nodes: ['api', 'alloy', 'loki'], edges: ['e5', 'e6'] },
+  { title: 'The alert reaches a person with answers', text: 'Alert rules fire, IRM pages the on-call engineer and escalates if nobody acknowledges, and Grafana Assistant answers the first questions: which IP, which usernames, what happened next.', nodes: ['loki', 'alerts', 'irm', 'assistant'], edges: ['e7', 'e8', 'e9'] },
+];
+
+function ClusterStory() {
+  const [raw, setRaw] = useUrlState('step', '0', { description: 'Step of the cluster incident story, 0 to 5.', values: ['0', '1', '2', '3', '4', '5'] });
+  const i = Math.max(0, Math.min(5, Number(raw) || 0));
+  const s = STORY[i];
+  const [play, setPlay] = useState(false);
+  useEffect(() => {
+    if (!play) return;
+    const t = setTimeout(() => { if (i >= 5) setPlay(false); else setRaw(String(i + 1)); }, 3500);
+    return () => clearTimeout(t);
+  }, [play, i, setRaw]);
+  const hot = (id: string) => s.nodes.includes(id);
+  const edge = (id: string, x1: number, y1: number, x2: number, y2: number) => (
+    <line key={id} x1={x1} y1={y1} x2={x2} y2={y2} className={s.edges.includes(id) ? 'edge on' : 'edge'} markerEnd={s.edges.includes(id) ? 'url(#ah)' : undefined} />
+  );
+  const node = (id: string, x: number, y: number, w: number, h: number, t: string, sub: string) => (
+    <g key={id} className={hot(id) ? 'nd on' : 'nd'}>
+      <rect x={x} y={y} width={w} height={h} rx="8" />
+      <text x={x + w / 2} y={y + h / 2 - 2} textAnchor="middle" className="t1">{t}</text>
+      <text x={x + w / 2} y={y + h / 2 + 14} textAnchor="middle" className="t2">{sub}</text>
+    </g>
+  );
+  const ns = (id: string, x: number, y: number, name: string, execd?: boolean) => (
+    <g key={id} className={hot(id) ? 'nd on' : 'nd'}>
+      <rect x={x} y={y} width="150" height="84" rx="8" strokeDasharray="4 3" />
+      <text x={x + 10} y={y + 18} className="t2">namespace/{name}</text>
+      {[0, 1, 2].map((p) => (
+        <circle key={p} cx={x + 32 + p * 42} cy={y + 52} r="13" className={execd && p === 0 && hot(id) ? 'pod bad' : 'pod'} />
+      ))}
+    </g>
+  );
+  return (
+    <section id="story">
+      <h2>One incident, followed through the cluster <Tag kind="synthetic" /></h2>
+      <p className="lead">A replay of the demo on an illustrative cluster. Step through it, or let it play. Workload names are generic, not a description of your environment.</p>
+      <svg viewBox="0 0 900 380" className="diagram" role="img" aria-label={`Cluster diagram, step ${i + 1} of 6: ${s.title}`}>
+        <defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--grafana-page-primary)" /></marker></defs>
+        <rect x="170" y="10" width="440" height="360" rx="14" className="cluster" />
+        <text x="184" y="30" className="t2">Kubernetes cluster (illustrative)</text>
+        <rect x="660" y="10" width="230" height="360" rx="14" className="cluster" />
+        <text x="674" y="30" className="t2">Grafana Cloud</text>
+        {edge('e1', 140, 150, 190, 150)}{edge('e2', 250, 150, 300, 110)}
+        {edge('e3', 140, 300, 490, 70)}{edge('e4', 520, 110, 450, 270)}
+        {edge('e5', 560, 120, 560, 215)}{edge('e6', 610, 240, 690, 90)}
+        {edge('e7', 775, 108, 775, 138)}{edge('e8', 775, 190, 775, 218)}{edge('e9', 775, 268, 775, 298)}
+        {node('attacker', 10, 120, 130, 60, '203.0.113.45', 'attacker (synthetic)')}
+        {node('kubectl', 10, 270, 130, 60, 'kubectl exec', 'with gained access')}
+        {node('ingress', 190, 120, 70, 60, 'Ingress', '')}
+        {ns('web', 300, 50, 'web')}
+        {ns('ingest', 300, 150, 'ingest')}
+        {ns('reports', 300, 250, 'reports', true)}
+        {node('api', 460, 40, 130, 70, 'API server', 'audit log')}
+        {node('alloy', 460, 220, 130, 50, 'Alloy', 'tail + trim')}
+        {node('loki', 700, 50, 150, 56, 'Loki', 'logins + audit')}
+        {node('alerts', 700, 140, 150, 50, 'Alert rules', 'A medium · B critical')}
+        {node('irm', 700, 220, 150, 50, 'IRM', 'page + escalate')}
+        {node('assistant', 700, 300, 150, 50, 'Assistant', 'first answers')}
+      </svg>
+      <div className="story-ctl">
+        <button className="copy static" onClick={() => { setPlay(false); setRaw(String(Math.max(0, i - 1))); }} disabled={i === 0}>Previous</button>
+        <span className="muted">Step {i + 1} of 6</span>
+        <button className="copy static" aria-label="Next step" onClick={() => { setPlay(false); setRaw(String(Math.min(5, i + 1))); }} disabled={i === 5}>Next</button>
+        <button className="copy static" onClick={() => { if (i >= 5) setRaw('0'); setPlay((p) => !p); }}>{play ? 'Pause' : 'Play'}</button>
+      </div>
+      <p className="detail" aria-live="polite"><b>{s.title}</b><br />{s.text}</p>
+    </section>
+  );
+}
+
+const AUDIT_LINES: { text: string; why: string }[] = [
+  { text: '"verb": "create",', why: 'The action. Exec is recorded as create on the exec subresource; newer kubectl may show get instead, so the rule matches both.' },
+  { text: '"user": { "username": "demo-dev@example.com" },', why: 'Who. Becomes the label user_username, so the alert can say who opened the shell.' },
+  { text: '"objectRef": { "resource": "pods", "subresource": "exec",', why: 'What. Pods plus the exec subresource is the whole detection.' },
+  { text: '             "namespace": "reports", "name": "reports-api-0" },', why: 'Where. Namespace and pod name go straight into the alert summary and can route to the owning team.' },
+  { text: '"sourceIPs": ["203.0.113.77"]', why: 'From where. Application logs never carry this; the audit log does.' },
+];
+
+function AuditAnatomy() {
+  const [k, setK] = useState(1);
+  return (
+    <section id="anatomy">
+      <h2>Anatomy of the audit event <Tag kind="synthetic" /></h2>
+      <p className="lead">The line the exec rule reads, trimmed to the fields that matter. Select a line.</p>
+      <div className="anat">
+        <pre role="list">{AUDIT_LINES.map((l, idx) => (
+          <button key={idx} role="listitem" className={idx === k ? 'on' : ''} onClick={() => setK(idx)}>{l.text}</button>
+        ))}</pre>
+        <p className="detail" aria-live="polite">{AUDIT_LINES[k].why}</p>
+      </div>
+    </section>
+  );
+}
+
+const NEXT_RULES: [string, string][] = [
+  ['A person reads a Secret', 'Secrets are logged by the same audit policy; a human get on a secret is rare and worth a look.'],
+  ['A privileged pod is created', 'Same audit stream, a different verb and object.'],
+  ['A ClusterRoleBinding changes', 'Who gave whom cluster-wide rights, and when.'],
+  ['Exec by someone not on the allow-list', 'The demo rule, with the usual on-call and CI accounts excluded.'],
+  ['The audit stream goes quiet', 'The pipeline-silence rule from the guardrails: every detection depends on it.'],
+];
+
+function NextRules() {
+  return (
+    <section id="next">
+      <h2>What the same pipeline can watch next</h2>
+      <p className="lead">Candidates that reuse the audit stream already collected. They are not part of the demo and are not tested here.</p>
+      <ul className="next">{NEXT_RULES.map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ul>
+    </section>
+  );
+}
+
+const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['story', 'Incident in the cluster'], ['anatomy', 'Audit event'], ['map', 'Signal path'], ['coverage', 'ATT&CK scope'], ['replay', 'Replay'], ['next', 'Next rules'], ['guardrails', 'Cost guardrails'], ['limits', 'What this is not']];
 const TOC_PRESENTER: [string, string][] = [['frame', 'Run of show'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['open', 'Open questions']];
 
 export function App() {
@@ -610,16 +733,19 @@ export function App() {
       </nav>
       <main>
         <header>
-          <h1>From a log line to an answer: threat detection with Grafana</h1>
-          <p className="lead">Logs land in Loki, a Sigma-style rule becomes a Grafana alert, and the alert reaches on-call and an AI investigation. The demo runs on synthetic data, so it can be repeated as often as needed.</p>
+          <h1>From a kubectl exec to an answer: threat detection for Kubernetes with Grafana</h1>
+          <p className="lead">Logs land in Loki, a Sigma-style rule becomes a Grafana alert, and the alert reaches on-call and an AI investigation. The demo runs on synthetic data, so it can be repeated as often as needed. Prepared for Iconosquare; workload names are generic until we confirm your cluster layout.</p>
           {view === 'presenter' && <Pipeline />}
         </header>
         {view === 'client' ? (
           <>
             <ClientHero />
+            <ClusterStory />
+            <AuditAnatomy />
             <StoryMap />
             <Coverage />
             <Replay />
+            <NextRules />
             <Guardrails />
             <Limits />
           </>
@@ -688,5 +814,25 @@ th{font-weight:500;color:var(--grafana-page-text-secondary)}
 .three li{counter-increment:n}
 .three li::before{content:counter(n);display:block;font-size:34px;font-weight:600;color:var(--grafana-page-link);line-height:1}
 .three b{display:block;margin:6px 0 4px}.three span{font-size:14px;color:var(--grafana-page-text-secondary)}
+.diagram .cluster{fill:none;stroke:var(--grafana-page-border-strong);stroke-width:1.5}
+.diagram .nd rect{fill:var(--grafana-page-surface);stroke:var(--grafana-page-border-strong);transition:all .3s}
+.diagram .nd.on rect{stroke:var(--grafana-page-primary);stroke-width:2.5;fill:var(--grafana-page-surface-secondary)}
+.diagram .t1{font-size:13px;font-weight:600;fill:var(--grafana-page-text)}
+.diagram .t2{font-size:11px;fill:var(--grafana-page-text-secondary)}
+.diagram .pod{fill:var(--grafana-page-border-strong);transition:fill .3s}
+.diagram .nd.on .pod{fill:var(--grafana-page-primary)}
+.diagram .nd.on .pod.bad{fill:var(--grafana-page-error)}
+.diagram .edge{stroke:var(--grafana-page-border);stroke-width:1.5;stroke-dasharray:4 4}
+.diagram .edge.on{stroke:var(--grafana-page-primary);stroke-width:2.5;stroke-dasharray:none}
+.story-ctl{display:flex;gap:12px;align-items:center;margin:8px 0}
+.story-ctl .copy{margin:0}
+.anat{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:start}
+.anat pre{display:flex;flex-direction:column;margin:0;background:var(--grafana-page-surface-secondary);border-radius:var(--grafana-page-radius);padding:12px;font-family:var(--grafana-page-font-monospace);font-size:12.5px;overflow:auto}
+.anat pre button{text-align:left;font:inherit;white-space:pre;background:none;border:0;border-left:3px solid transparent;color:var(--grafana-page-text-secondary);padding:4px 8px;cursor:pointer}
+.anat pre button.on{border-left-color:var(--grafana-page-primary);color:var(--grafana-page-text);background:var(--grafana-page-surface)}
+.next{list-style:none;padding:0;display:flex;flex-direction:column;gap:10px}
+.next li{display:grid;grid-template-columns:260px 1fr;gap:16px;font-size:14px}
+.next span{color:var(--grafana-page-text-secondary)}
+@media(max-width:760px){.anat,.next li{grid-template-columns:1fr}}
 @media(max-width:760px){.shell{grid-template-columns:1fr}.toc{position:static;flex-direction:row;flex-wrap:wrap}}
 `;
