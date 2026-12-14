@@ -1,0 +1,8 @@
+{
+  "apiVersion": "grafana.ai/v0alpha1",
+  "kind": "Page",
+  "metadata": {
+    "name": "Threat detection with Grafana",
+    "uid": "162368ef-1833-47c9-9693-944f85d6774f"
+  }
+}

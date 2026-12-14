@@ -1,0 +1,31 @@
+{
+  "logVolume": {
+    "title": "Log lines per 5 minutes by Kubernetes namespace (the telemetry a detection rule would read)",
+    "datasourceUid": "grafanacloud-logs",
+    "query": {
+      "expr": "sum by (namespace) (count_over_time({namespace=~\"support-bot|argocd|monitoring|llm-eval\"}[5m]))",
+      "queryType": "range"
+    }
+  },
+  "logTotal": {
+    "title": "Log lines ingested from the four demo namespaces in the last 15 minutes",
+    "datasourceUid": "grafanacloud-logs",
+    "query": {
+      "expr": "sum(count_over_time({namespace=~\"support-bot|argocd|monitoring|llm-eval\"}[15m]))",
+      "queryType": "instant"
+    }
+  },
+  "alertStates": {
+    "title": "Alert rule state transitions recorded in the last 6 hours, by resulting state",
+    "datasourceUid": "grafanacloud-alert-state-history",
+    "query": {
+      "expr": "sum by (current) (count_over_time({from=\"state-history\"} | json | ruleTitle=~\".+\" [6h]))",
+      "queryType": "instant"
+    }
+  },
+  "targetsUp": {
+    "title": "Scrape targets currently reporting up in the Prometheus data source",
+    "datasourceUid": "grafanacloud-prom",
+    "query": { "expr": "count(up == 1)", "instant": true, "format": "table" }
+  }
+}

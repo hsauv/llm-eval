@@ -1,0 +1,30 @@
+packages:
+  - packages/*
+# Wingbox checkpoints must not contain hardlinks back into pnpm's package store.
+packageImportMethod: copy
+allowBuilds:
+  esbuild: true
+overrides:
+  # Pages bundles its own runtime. Grafana UI only imports Link from this
+  # compatibility package; use the maintained Router 7 Link without the v5/v6 bridge.
+  "@grafana/ui>react-router-dom-v5-compat": "npm:react-router-dom@7.18.7"
+  # December 2026 security fixes; these also cover Grafana transitive dependencies.
+  "cross-spawn@>=7.0.0 <7.1.1": "7.1.1"
+  "css-what@>=2.0.0 <8.1.0": "8.1.0"
+  "dompurify@<3.5.0": "3.5.0"
+  react: 19.3.0
+  react-dom: 19.3.0
+  # CVE-2023-54404: zod (Fixed in 4.6.6); @grafana/data dependency.
+  '@grafana/data>zod': ^4.6.6
+  # GHSA-6jcc-5g8w-32mx: i18next deepExtend DoS (Fixed in 26.3.4). i18next-pseudo
+  # (via @grafana/i18n) still declares ^19 but never imports i18next. 26.4.2 is
+  # the version @grafana/i18n already resolves. Mirrors the root
+  # pnpm-workspace.yaml override.
+  'i18next-pseudo>i18next': 26.4.2
+  # CVE-2026-118764: minimatch globparts amplification DoS (Fixed in 11.0.1).
+  # eslint and typescript-eslint (via @grafana/i18n) still declare ^10. They call
+  # only minimatch() and Minimatch#match(), which 11 keeps. Mirrors the root
+  # pnpm-workspace.yaml override.
+  'minimatch@>=7.0.0 <11.0.1': 11.0.10
+patchedDependencies:
+  '@grafana/ui@13.2.2': packages/pages-sdk/patches/grafana-ui.patch
