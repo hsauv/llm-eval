@@ -819,8 +819,31 @@ function AttackTimeline() {
   );
 }
 
-const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['story', 'Incident in the cluster'], ['anatomy', 'Audit event'], ['map', 'Signal path'], ['coverage', 'ATT&CK scope'], ['replay', 'Replay'], ['timeline', 'Timeline'], ['next', 'Next rules'], ['guardrails', 'Cost guardrails'], ['measured', 'Measured volume'], ['prove', 'Proof of value'], ['limits', 'What this is not']];
-const TOC_PRESENTER: [string, string][] = [['frame', 'Run of show'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['discovery', 'Discovery'], ['prep', 'Demo day'], ['open', 'Open questions']];
+const DASH_URL = 'https://hanenmizouniorg.grafana.net/d/llm-eval-security-investigation';
+
+const DASH_PANELS: [string, string][] = [
+  ['Failed logins per source IP', 'The count the brute-force rule watches, with its threshold drawn as a line. Alert annotations mark when the rule goes Pending and Alerting.'],
+  ['Top source IPs', 'Mallory at 203.0.113.45 rises to the top of the table within seconds.'],
+  ['Live log for the attacker', 'Every line from one IP, filtered by a variable you can change on stage.'],
+  ['Alert rules right now', 'The rules and their current state, next to the evidence.'],
+  ['Rule state history', 'The Pending to Alerting transitions as a log, so the timing is visible.'],
+  ['Exec into a pod', 'The Kubernetes audit events behind scenario 2.'],
+];
+
+function DashboardSection() {
+  return (
+    <section id="dashboard">
+      <h2>The investigation dashboard</h2>
+      <p className="lead">Most of the demo happens on one dashboard. It is a real Grafana dashboard kept in Terraform, not a picture of one, so it opens in Grafana and needs access to this stack.</p>
+      <p><a href={DASH_URL} target="_blank" rel="noreferrer">Open Security investigation in Grafana</a></p>
+      <ol className="proof">{DASH_PANELS.map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ol>
+      <p className="note">The panels fill once the synthetic scripts have run. Annotations lining up with a firing rule have not been verified on this stack yet.</p>
+    </section>
+  );
+}
+
+const TOC_CLIENT: [string, string][] = [['steps3', 'Three detections'], ['story', 'Incident in the cluster'], ['dashboard', 'Dashboard'], ['anatomy', 'Audit event'], ['coverage', 'ATT&CK scope'], ['timeline', 'Timeline'], ['guardrails', 'Cost guardrails'], ['measured', 'Measured volume'], ['prove', 'Proof of value'], ['limits', 'What this is not']];
+const TOC_PRESENTER: [string, string][] = [['frame', 'Run of show'], ['map', 'Signal path'], ['replay', 'Replay'], ['next', 'Next rules'], ['setup', 'Setup'], ['s1-brute', '1 · Brute force'], ['s2-exec', '2 · Exec into a pod'], ['s3-respond', '3 · Respond'], ['guardrails', 'Cost guardrails'], ['talk', 'Talk track'], ['discovery', 'Discovery'], ['prep', 'Demo day'], ['open', 'Open questions']];
 
 export function App() {
   const [view, setView] = useTab('view', ['client', 'presenter'] as const, 'Client view for the audience, or presenter view with setup, scripts and talk track.');
@@ -844,12 +867,10 @@ export function App() {
           <>
             <ClientHero />
             <ClusterStory />
+            <DashboardSection />
             <AuditAnatomy />
-            <StoryMap />
             <Coverage />
-            <Replay />
             <AttackTimeline />
-            <NextRules />
             <Guardrails />
             <Measured />
             <Prove />
@@ -858,6 +879,9 @@ export function App() {
         ) : (
           <>
             <Frame />
+            <StoryMap />
+            <Replay />
+            <NextRules />
             <Setup />
             <Scenario1 />
             <Scenario2 />
